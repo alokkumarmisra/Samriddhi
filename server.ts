@@ -6,6 +6,13 @@ import { DatabaseSync } from 'node:sqlite';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import nodemailer from 'nodemailer';
+import { parseSamriddhiCsv, type ParsedSamriddhiTrip } from './src/utils/samriddhiCsvParser.ts';
+import {
+  extractInitialAdvanceBookingsFromBookingCsv,
+  extractInitialBalanceSheetFromBookingCsv,
+  type ParsedAdvanceBookingRow,
+  type ParsedBalanceSheetRow,
+} from './src/utils/workbookParser.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -311,6 +318,50 @@ db.exec(`
     created_at TEXT NOT NULL
   );
 
+  CREATE TABLE IF NOT EXISTS balance_sheet_entries (
+    id TEXT PRIMARY KEY,
+    agency_id TEXT NOT NULL REFERENCES agencies(id),
+    entry_date TEXT NOT NULL,
+    month_label TEXT NOT NULL DEFAULT '',
+    account_head TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Partner Settlement',
+    description TEXT NOT NULL DEFAULT '',
+    credit_amount REAL NOT NULL DEFAULT 0,
+    debit_amount REAL NOT NULL DEFAULT 0,
+    running_balance REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'Settled',
+    source_sheet TEXT NOT NULL DEFAULT 'Balance Sheet',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_balance_sheet_agency ON balance_sheet_entries(agency_id, entry_date DESC);
+
+  CREATE TABLE IF NOT EXISTS advance_bookings (
+    id TEXT PRIMARY KEY,
+    agency_id TEXT NOT NULL REFERENCES agencies(id),
+    advance_ref TEXT NOT NULL,
+    booking_date TEXT NOT NULL,
+    travel_date TEXT NOT NULL,
+    return_date TEXT NOT NULL,
+    customer_name TEXT NOT NULL,
+    customer_mobile TEXT NOT NULL DEFAULT '',
+    booked_by TEXT NOT NULL DEFAULT 'Direct / Self',
+    source_location TEXT NOT NULL,
+    destination TEXT NOT NULL,
+    vehicle_preference TEXT NOT NULL DEFAULT 'Ertiga',
+    trip_type TEXT NOT NULL DEFAULT 'Round Trip',
+    estimated_km REAL NOT NULL DEFAULT 0,
+    estimated_fare REAL NOT NULL DEFAULT 0,
+    advance_amount REAL NOT NULL DEFAULT 0,
+    balance_amount REAL NOT NULL DEFAULT 0,
+    payment_mode TEXT NOT NULL DEFAULT 'UPI',
+    received_by TEXT NOT NULL DEFAULT 'Alok Misra',
+    status TEXT NOT NULL DEFAULT 'Confirmed',
+    notes TEXT NOT NULL DEFAULT '',
+    converted_booking_id TEXT REFERENCES bookings(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_advance_bookings_agency ON advance_bookings(agency_id, travel_date DESC);
+
   CREATE TABLE IF NOT EXISTS audit_logs (
     id TEXT PRIMARY KEY,
     agency_id TEXT NOT NULL REFERENCES agencies(id),
@@ -428,776 +479,69 @@ function writeAudit(
 }
 
 // ---------------------------------------------------------------------------
-// 3. SEED INITIAL WORKSPACE DATA (Only when DB is empty; zero hardcoded brand)
-// ---------------------------------------------------------------------------
-function seedInitialDataIfEmpty() {
-  const existing = db.prepare('SELECT COUNT(*) as cnt FROM agencies').get() as { cnt: number };
-  if (existing.cnt > 0) return;
-
-  const createdAt = nowIso();
-  db.prepare('INSERT INTO agencies (id, name, created_at) VALUES (?, ?, ?)').run(
-    DEFAULT_AGENCY_ID,
-    'My Travel Agency',
-    createdAt
-  );
-
-  db.prepare(
-    `INSERT INTO agency_settings (
-      id, agency_id, agency_name, logo_url, business_address, contact_number, whatsapp_number,
-      email_address, website, gstin, pan, bank_name, account_holder, account_number, ifsc_code,
-      upi_id, default_gst_rate, default_min_km_per_day, terms_and_conditions, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    'set-default-001',
-    DEFAULT_AGENCY_ID,
-    'My Travel Agency',
-    '/src/assets/images/agency_default_emblem_1795459461912.jpg',
-    'Plot 42, Transport Hub Road, MI Road, Jaipur, Rajasthan 302001',
-    '9829012345',
-    '9829012345',
-    'dispatch@mytravelagency.in',
-    'https://mytravelagency.in',
-    '08AABCM1234F1Z5',
-    'AABCM1234F',
-    'State Bank of India',
-    'My Travel Agency',
-    '309812457891',
-    'SBIN0004321',
-    'mytravelagency@sbi',
-    5,
-    250,
-    '1. Minimum 250 km/day billed on outstation trips. 2. Toll, parking, and state border permits charged at actuals. 3. Night driving allowance applies between 10:00 PM and 5:00 AM. 4. Cancellation within 24 hours incurs 20% retention.',
-    createdAt
-  );
-
-  // Seed Drivers first so driver user can reference driver_id
-  const drv1 = 'drv-001';
-  const drv2 = 'drv-002';
-  const drv3 = 'drv-003';
-
-  const insertDriver = db.prepare(
-    `INSERT INTO drivers (
-      id, agency_id, driver_code, full_name, mobile, email, address, licence_number, licence_expiry,
-      emergency_contact, joining_date, salary_type, monthly_salary, per_trip_rate, daily_allowance,
-      bank_details, status, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-
-  insertDriver.run(
-    drv1,
-    DEFAULT_AGENCY_ID,
-    'DRV-101',
-    'Ramesh Kumar Yadav',
-    '9829112233',
-    'ramesh.driver@demo-agency.in',
-    'Vaishali Nagar, Jaipur',
-    'RJ14-20190045821',
-    offsetDateIso(410),
-    '9829112200',
-    '2023-04-12',
-    'Hybrid',
-    18000,
-    600,
-    400,
-    'SBI A/C ****7721 · IFSC SBIN0004321',
-    'On Trip',
-    createdAt
-  );
-  insertDriver.run(
-    drv2,
-    DEFAULT_AGENCY_ID,
-    'DRV-102',
-    'Suresh Singh Rathore',
-    '9784556677',
-    'suresh.driver@demo-agency.in',
-    'Mansarovar, Jaipur',
-    'RJ14-20180032194',
-    offsetDateIso(18),
-    '9784556600',
-    '2022-09-01',
-    'Monthly',
-    21000,
-    0,
-    450,
-    'HDFC A/C ****3412 · IFSC HDFC0001092',
-    'Available',
-    createdAt
-  );
-  insertDriver.run(
-    drv3,
-    DEFAULT_AGENCY_ID,
-    'DRV-103',
-    'Imran Khan',
-    '9636778899',
-    'imran.driver@demo-agency.in',
-    'Jagatpura, Jaipur',
-    'RJ14-20200088142',
-    offsetDateIso(290),
-    '9636778811',
-    '2024-01-15',
-    'Per Trip',
-    0,
-    1200,
-    400,
-    'ICICI A/C ****9081 · IFSC ICIC0000412',
-    'Available',
-    createdAt
-  );
-
-  // Seed initial demo staff & driver accounts (authenticated via OTP or preview launcher)
-  const insertUser = db.prepare(
-    `INSERT INTO users (id, agency_id, full_name, email, password_hash, role, driver_id, is_active, email_verified, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`
-  );
-  // Note: Users sign in via Email OTP, newly registered credentials, or the preview-role switcher in dev mode
-  const initialHash = hashPassword(crypto.randomBytes(24).toString('hex'));
-  insertUser.run('usr-owner', DEFAULT_AGENCY_ID, 'Agency Owner', 'owner@demo-agency.in', initialHash, 'owner', null, createdAt);
-  insertUser.run('usr-bm', DEFAULT_AGENCY_ID, 'Priya Nair', 'bookings@demo-agency.in', initialHash, 'booking_manager', null, createdAt);
-  insertUser.run('usr-acct', DEFAULT_AGENCY_ID, 'Vikram Joshi', 'accounts@demo-agency.in', initialHash, 'accountant', null, createdAt);
-  insertUser.run('usr-fleet', DEFAULT_AGENCY_ID, 'Deepak Mehta', 'fleet@demo-agency.in', initialHash, 'fleet_manager', null, createdAt);
-  insertUser.run('usr-drv1', DEFAULT_AGENCY_ID, 'Ramesh Kumar Yadav', 'ramesh.driver@demo-agency.in', initialHash, 'driver', drv1, createdAt);
-
-  db.prepare('UPDATE drivers SET user_id = ? WHERE id = ?').run('usr-drv1', drv1);
-
-  // Seed Vehicles
-  const veh1 = 'veh-001';
-  const veh2 = 'veh-002';
-  const veh3 = 'veh-003';
-  const veh4 = 'veh-004';
-
-  const insertVehicle = db.prepare(
-    `INSERT INTO vehicles (
-      id, agency_id, vehicle_code, registration_number, vehicle_name, category, seating_capacity,
-      model_year, fuel_type, current_km, default_per_km_rate, insurance_expiry, fitness_expiry,
-      permit_expiry, puc_expiry, assigned_driver_id, status, photo_url, notes, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-
-  insertVehicle.run(
-    veh1,
-    DEFAULT_AGENCY_ID,
-    'VEH-01',
-    'RJ-14-TD-4821',
-    'Toyota Innova Crysta GX',
-    'Innova',
-    7,
-    '2024',
-    'Diesel',
-    48210,
-    19,
-    offsetDateIso(145),
-    offsetDateIso(310),
-    offsetDateIso(22),
-    offsetDateIso(95),
-    drv1,
-    'On Trip',
-    '/src/assets/images/fleet_mpv_tourer_1795459462936.jpg',
-    'All-India tourist permit active',
-    createdAt
-  );
-  insertVehicle.run(
-    veh2,
-    DEFAULT_AGENCY_ID,
-    'VEH-02',
-    'RJ-14-TC-9104',
-    'Maruti Suzuki Dzire Tour S',
-    'Sedan',
-    4,
-    '2023',
-    'CNG',
-    63400,
-    13,
-    offsetDateIso(12),
-    offsetDateIso(190),
-    offsetDateIso(260),
-    offsetDateIso(45),
-    drv2,
-    'Available',
-    '/src/assets/images/fleet_executive_sedan_1795459462486.jpg',
-    'Ideal for airport transfers and corporate rentals',
-    createdAt
-  );
-  insertVehicle.run(
-    veh3,
-    DEFAULT_AGENCY_ID,
-    'VEH-03',
-    'RJ-14-PB-7732',
-    'Force Urbania 17-Seater Luxury',
-    'Force Urbania',
-    17,
-    '2025',
-    'Diesel',
-    21850,
-    34,
-    offsetDateIso(270),
-    offsetDateIso(340),
-    offsetDateIso(185),
-    offsetDateIso(140),
-    drv3,
-    'Available',
-    '/src/assets/images/fleet_luxury_van_1795459462939.jpg',
-    'Pushback seats, dual AC, USB charging',
-    createdAt
-  );
-  insertVehicle.run(
-    veh4,
-    DEFAULT_AGENCY_ID,
-    'VEH-04',
-    'RJ-14-TD-6190',
-    'Toyota Innova Hycross Hybrid',
-    'Innova',
-    7,
-    '2025',
-    'Hybrid',
-    15400,
-    22,
-    offsetDateIso(300),
-    offsetDateIso(365),
-    offsetDateIso(290),
-    offsetDateIso(-4),
-    null,
-    'Maintenance',
-    '/src/assets/images/fleet_mpv_tourer_1795459462936.jpg',
-    'Scheduled 15,000 km service & PUC renewal',
-    createdAt
-  );
-
-  // Seed Maintenance
-  db.prepare(
-    `INSERT INTO vehicle_maintenance (id, agency_id, vehicle_id, service_date, service_type, odometer_km, cost, next_due_date, vendor, notes, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    'mnt-001',
-    DEFAULT_AGENCY_ID,
-    veh4,
-    offsetDateIso(-1),
-    '15,000 km Periodic Service & Oil Change',
-    15400,
-    6850,
-    offsetDateIso(90),
-    'Jaipur Toyota Authorized Service',
-    'Synthetic oil, filter replacement, wheel balancing',
-    createdAt
-  );
-
-  // Seed Customers
-  const cust1 = 'cust-001';
-  const cust2 = 'cust-002';
-  const cust3 = 'cust-003';
-  const cust4 = 'cust-004';
-
-  const insertCustomer = db.prepare(
-    `INSERT INTO customers (id, agency_id, customer_code, full_name, mobile, whatsapp, email, address, gst_number, company_name, category, notes, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-  insertCustomer.run(cust1, DEFAULT_AGENCY_ID, 'CUST-001', 'Aarav Sharma', '9810234567', '9810234567', 'aarav.sharma@example.com', 'C-Scheme, Jaipur', '', '', 'Individual', 'Prefers Innova Crysta for family trips', createdAt);
-  insertCustomer.run(cust2, DEFAULT_AGENCY_ID, 'CUST-002', 'Meera Deshmukh', '9820456789', '9820456789', 'meera@horizoninfra.in', 'Bandra East, Mumbai', '27AABCH8821K1Z9', 'Horizon Infra Pvt Ltd', 'Corporate', 'Monthly corporate GST billing', createdAt);
-  insertCustomer.run(cust3, DEFAULT_AGENCY_ID, 'CUST-003', 'Rajeshwar Kulkarni', '9900112233', '9900112233', 'rkulkarni@example.com', 'Indiranagar, Bengaluru', '', '', 'VIP', 'Group pilgrimage & Rajasthan heritage circuits', createdAt);
-  insertCustomer.run(cust4, DEFAULT_AGENCY_ID, 'CUST-004', 'Ananya Chatterjee', '9830998877', '9830998877', 'ananya@bengaltours.in', 'Salt Lake, Kolkata', '19AAACB4412D1Z2', 'Eastern Trails B2B', 'Travel Agent', 'B2B agent partner, net 15 settlement', createdAt);
-
-  // Seed Bookings (spanning past completed, today ongoing, upcoming confirmed, quotation)
-  const insertBooking = db.prepare(
-    `INSERT INTO bookings (
-      id, agency_id, booking_number, customer_id, customer_name, mobile, whatsapp, email,
-      pickup_location, destination, stops_json, journey_start_date, journey_start_time,
-      journey_end_date, journey_end_time, is_return_journey, vehicle_category,
-      assigned_vehicle_id, assigned_driver_id, passengers, estimated_distance_km,
-      estimated_duration_mins, booking_type, pricing_mode, per_km_rate, min_km_per_day,
-      fixed_package_amount, driver_allowance, toll_amount, parking_amount, state_tax_amount,
-      extra_charges, discount_amount, gst_rate, gst_amount, total_amount, advance_amount,
-      paid_amount, remaining_balance, status, special_instructions, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-
-  // 1. Ongoing Trip Today (Jaipur -> Ajmer -> Udaipur)
-  insertBooking.run(
-    'bk-001',
-    DEFAULT_AGENCY_ID,
-    'BK-2026-1001',
-    cust1,
-    'Aarav Sharma',
-    '9810234567',
-    '9810234567',
-    'aarav.sharma@example.com',
-    'Jaipur',
-    'Udaipur',
-    JSON.stringify([{ sequence: 1, location: 'Ajmer', lat: 26.4499, lng: 74.6399 }]),
-    todayIso(),
-    '07:30',
-    offsetDateIso(2),
-    '20:00',
-    1,
-    'Innova',
-    veh1,
-    drv1,
-    5,
-    840,
-    890,
-    'Round Trip',
-    'per_km',
-    19,
-    250,
-    0,
-    1200,
-    950,
-    300,
-    0,
-    0,
-    500,
-    5,
-    896,
-    18806,
-    8000,
-    8000,
-    10806,
-    'Ongoing',
-    'Pickup from C-Scheme Gate 2; child seat requested',
-    offsetDateIso(-2) + 'T09:15:00.000Z',
-    createdAt
-  );
-
-  // 2. Upcoming Confirmed Corporate Booking (Jaipur Airport -> Neemrana -> Delhi)
-  insertBooking.run(
-    'bk-002',
-    DEFAULT_AGENCY_ID,
-    'BK-2026-1002',
-    cust2,
-    'Meera Deshmukh',
-    '9820456789',
-    '9820456789',
-    'meera@horizoninfra.in',
-    'Jaipur',
-    'Delhi',
-    JSON.stringify([{ sequence: 1, location: 'Neemrana', lat: 27.9889, lng: 76.3883 }]),
-    offsetDateIso(2),
-    '09:00',
-    offsetDateIso(3),
-    '19:00',
-    1,
-    'Sedan',
-    veh2,
-    drv2,
-    3,
-    560,
-    540,
-    'Corporate Booking',
-    'per_km',
-    13,
-    250,
-    0,
-    800,
-    720,
-    250,
-    400,
-    0,
-    0,
-    5,
-    473,
-    9923,
-    4000,
-    4000,
-    5923,
-    'Driver Assigned',
-    'GST invoice required in company name',
-    offsetDateIso(-1) + 'T11:30:00.000Z',
-    createdAt
-  );
-
-  // 3. Completed Group Tour Last Month (Jaipur -> Jodhpur -> Jaisalmer)
-  insertBooking.run(
-    'bk-003',
-    DEFAULT_AGENCY_ID,
-    'BK-2026-1003',
-    cust3,
-    'Rajeshwar Kulkarni',
-    '9900112233',
-    '9900112233',
-    'rkulkarni@example.com',
-    'Jaipur',
-    'Jaisalmer',
-    JSON.stringify([{ sequence: 1, location: 'Jodhpur', lat: 26.2389, lng: 73.0243 }]),
-    offsetDateIso(-36),
-    '06:30',
-    offsetDateIso(-32),
-    '21:00',
-    1,
-    'Force Urbania',
-    veh3,
-    drv3,
-    14,
-    1250,
-    1320,
-    'Custom Tour Package',
-    'fixed_package',
-    0,
-    250,
-    48000,
-    2500,
-    1800,
-    600,
-    0,
-    0,
-    1000,
-    5,
-    2595,
-    54495,
-    20000,
-    54495,
-    0,
-    'Completed',
-    'Senior citizens in group; frequent tea halts',
-    offsetDateIso(-40) + 'T10:00:00.000Z',
-    createdAt
-  );
-
-  // 6. Completed Historical Corporate Tour Two Months Ago (Jaipur -> Mount Abu)
-  insertBooking.run(
-    'bk-006',
-    DEFAULT_AGENCY_ID,
-    'BK-2026-1000',
-    cust2,
-    'Meera Deshmukh',
-    '9820456789',
-    '9820456789',
-    'meera@horizoninfra.in',
-    'Jaipur',
-    'Mount Abu',
-    JSON.stringify([{ sequence: 1, location: 'Udaipur', lat: 24.5854, lng: 73.7125 }]),
-    offsetDateIso(-68),
-    '06:00',
-    offsetDateIso(-65),
-    '20:30',
-    1,
-    'Innova',
-    veh1,
-    drv1,
-    5,
-    1020,
-    1080,
-    'Corporate Booking',
-    'fixed_package',
-    0,
-    250,
-    36000,
-    1600,
-    1200,
-    400,
-    0,
-    0,
-    0,
-    5,
-    1960,
-    41160,
-    15000,
-    41160,
-    0,
-    'Completed',
-    'Quarterly leadership offsite transport',
-    offsetDateIso(-72) + 'T09:00:00.000Z',
-    createdAt
-  );
-
-  // 4. Completed Agra One-Way Transfer (last week)
-  insertBooking.run(
-    'bk-004',
-    DEFAULT_AGENCY_ID,
-    'BK-2026-1004',
-    cust4,
-    'Ananya Chatterjee',
-    '9830998877',
-    '9830998877',
-    'ananya@bengaltours.in',
-    'Jaipur',
-    'Agra',
-    JSON.stringify([]),
-    offsetDateIso(-4),
-    '08:00',
-    offsetDateIso(-4),
-    '16:00',
-    0,
-    'Innova',
-    veh1,
-    drv1,
-    4,
-    245,
-    270,
-    'One Way',
-    'fixed_package',
-    0,
-    250,
-    6800,
-    400,
-    550,
-    150,
-    250,
-    0,
-    0,
-    5,
-    408,
-    8558,
-    3000,
-    6000,
-    2558,
-    'Completed',
-    'Drop near Taj East Gate Hotel',
-    offsetDateIso(-6) + 'T14:20:00.000Z',
-    createdAt
-  );
-
-  // 5. Quotation Sent (Upcoming Airport + Outstation)
-  insertBooking.run(
-    'bk-005',
-    DEFAULT_AGENCY_ID,
-    'BK-2026-1005',
-    cust2,
-    'Meera Deshmukh',
-    '9820456789',
-    '9820456789',
-    'meera@horizoninfra.in',
-    'Delhi',
-    'Rishikesh',
-    JSON.stringify([{ sequence: 1, location: 'Haridwar', lat: 29.9457, lng: 78.1642 }]),
-    offsetDateIso(6),
-    '06:00',
-    offsetDateIso(8),
-    '20:00',
-    1,
-    'Force Urbania',
-    null,
-    null,
-    12,
-    540,
-    620,
-    'Outstation',
-    'per_km',
-    34,
-    250,
-    0,
-    1500,
-    1100,
-    400,
-    800,
-    0,
-    0,
-    5,
-    1465,
-    30765,
-    0,
-    0,
-    30765,
-    'Quotation Sent',
-    'Awaiting management approval',
-    todayIso() + 'T07:00:00.000Z',
-    createdAt
-  );
-
-  // Seed Trips linked to Bookings
-  const insertTrip = db.prepare(
-    `INSERT INTO trips (
-      id, agency_id, trip_number, booking_id, vehicle_id, driver_id, starting_location, destination,
-      stops_json, planned_distance_km, estimated_duration_mins, route_coords_json, departure_at,
-      arrival_at, starting_odometer, closing_odometer, total_km, extra_km, fuel_litres, fuel_cost,
-      toll_cost, parking_cost, driver_allowance, other_expenses, status, notes, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-
-  insertTrip.run(
-    'trp-001',
-    DEFAULT_AGENCY_ID,
-    'TRP-2026-501',
-    'bk-001',
-    veh1,
-    drv1,
-    'Jaipur',
-    'Udaipur',
-    JSON.stringify([{ sequence: 1, location: 'Ajmer', lat: 26.4499, lng: 74.6399 }]),
-    840,
-    890,
-    JSON.stringify([
-      [26.9124, 75.7873],
-      [26.4499, 74.6399],
-      [25.3407, 74.6313],
-      [24.5854, 73.7125],
-    ]),
-    todayIso() + 'T07:35:00.000Z',
-    null,
-    47980,
-    0,
-    230,
-    0,
-    42,
-    3850,
-    540,
-    120,
-    400,
-    0,
-    'Started',
-    'Crossed Ajmer bypass on schedule',
-    todayIso() + 'T07:30:00.000Z',
-    createdAt
-  );
-
-  insertTrip.run(
-    'trp-002',
-    DEFAULT_AGENCY_ID,
-    'TRP-2026-502',
-    'bk-002',
-    veh2,
-    drv2,
-    'Jaipur',
-    'Delhi',
-    JSON.stringify([{ sequence: 1, location: 'Neemrana', lat: 27.9889, lng: 76.3883 }]),
-    560,
-    540,
-    JSON.stringify([
-      [26.9124, 75.7873],
-      [27.9889, 76.3883],
-      [28.4595, 77.0266],
-      [28.6139, 77.209],
-    ]),
-    null,
-    null,
-    63400,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    800,
-    0,
-    'Scheduled',
-    'Driver briefed with corporate pickup placard',
-    createdAt,
-    createdAt
-  );
-
-  insertTrip.run(
-    'trp-003',
-    DEFAULT_AGENCY_ID,
-    'TRP-2026-503',
-    'bk-003',
-    veh3,
-    drv3,
-    'Jaipur',
-    'Jaisalmer',
-    JSON.stringify([{ sequence: 1, location: 'Jodhpur', lat: 26.2389, lng: 73.0243 }]),
-    1250,
-    1320,
-    JSON.stringify([
-      [26.9124, 75.7873],
-      [26.2389, 73.0243],
-      [26.9157, 70.9083],
-    ]),
-    offsetDateIso(-36) + 'T06:40:00.000Z',
-    offsetDateIso(-32) + 'T20:45:00.000Z',
-    20570,
-    21850,
-    1280,
-    30,
-    165,
-    15200,
-    1820,
-    550,
-    2500,
-    400,
-    'Completed',
-    'Completed cleanly with 5/5 guest feedback',
-    offsetDateIso(-36) + 'T06:30:00.000Z',
-    offsetDateIso(-32) + 'T21:00:00.000Z'
-  );
-
-  insertTrip.run(
-    'trp-004',
-    DEFAULT_AGENCY_ID,
-    'TRP-2026-504',
-    'bk-004',
-    veh1,
-    drv1,
-    'Jaipur',
-    'Agra',
-    JSON.stringify([]),
-    245,
-    270,
-    JSON.stringify([
-      [26.9124, 75.7873],
-      [27.2152, 77.4928],
-      [27.1767, 78.0081],
-    ]),
-    offsetDateIso(-4) + 'T08:05:00.000Z',
-    offsetDateIso(-4) + 'T15:50:00.000Z',
-    47730,
-    47980,
-    250,
-    5,
-    22,
-    2050,
-    550,
-    150,
-    400,
-    0,
-    'Completed',
-    'Smooth Yamuna highway transit',
-    offsetDateIso(-4) + 'T08:00:00.000Z',
-    offsetDateIso(-4) + 'T16:00:00.000Z'
-  );
-
-  // Seed Customer Payments (accurately summing to booking paid_amount — no double counting)
-  const insertCustPay = db.prepare(
-    `INSERT INTO customer_payments (id, agency_id, receipt_number, booking_id, customer_id, payment_date, payment_type, amount, payment_method, reference_no, notes, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-  insertCustPay.run('pay-001', DEFAULT_AGENCY_ID, 'RCP-2026-001', 'bk-001', cust1, offsetDateIso(-2), 'Advance', 8000, 'UPI', 'UPI43219801', 'Booking confirmation advance', 'owner@demo-agency.in', createdAt);
-  insertCustPay.run('pay-002', DEFAULT_AGENCY_ID, 'RCP-2026-002', 'bk-002', cust2, offsetDateIso(-1), 'Advance', 4000, 'Bank Transfer', 'NEFT882301', 'Corporate advance', 'accounts@demo-agency.in', createdAt);
-  insertCustPay.run('pay-003', DEFAULT_AGENCY_ID, 'RCP-2026-003', 'bk-003', cust3, offsetDateIso(-39), 'Advance', 20000, 'Bank Transfer', 'IMPS661209', 'Initial tour booking advance', 'owner@demo-agency.in', createdAt);
-  insertCustPay.run('pay-004', DEFAULT_AGENCY_ID, 'RCP-2026-004', 'bk-003', cust3, offsetDateIso(-32), 'Final', 34495, 'UPI', 'UPI99124577', 'Final settlement on completion', 'accounts@demo-agency.in', createdAt);
-  insertCustPay.run('pay-005', DEFAULT_AGENCY_ID, 'RCP-2026-005', 'bk-004', cust4, offsetDateIso(-6), 'Advance', 3000, 'UPI', 'UPI55312098', 'Agent advance', 'bookings@demo-agency.in', createdAt);
-  insertCustPay.run('pay-006', DEFAULT_AGENCY_ID, 'RCP-2026-006', 'bk-004', cust4, offsetDateIso(-3), 'Partial', 3000, 'Bank Transfer', 'NEFT719044', 'Partial agent remittance', 'accounts@demo-agency.in', createdAt);
-  insertCustPay.run('pay-007', DEFAULT_AGENCY_ID, 'RCP-2026-000', 'bk-006', cust2, offsetDateIso(-65), 'Final', 41160, 'Bank Transfer', 'NEFT500121', 'Corporate tour full settlement', 'accounts@demo-agency.in', createdAt);
-
-  // Seed Expenses (Trip Expenses + General Business Expenses clearly separated)
-  const insertExp = db.prepare(
-    `INSERT INTO expenses (id, agency_id, expense_number, expense_date, category, scope, amount, payment_method, booking_id, trip_id, vehicle_id, driver_id, description, receipt_name, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-  insertExp.run('exp-001', DEFAULT_AGENCY_ID, 'EXP-2026-001', todayIso(), 'Fuel', 'trip', 3850, 'UPI', 'bk-001', 'trp-001', veh1, drv1, 'Diesel refill NH-48 Kishangarh IOCL', 'iocl-slip-001.jpg', 'ramesh.driver@demo-agency.in', createdAt);
-  insertExp.run('exp-002', DEFAULT_AGENCY_ID, 'EXP-2026-002', todayIso(), 'Toll', 'trip', 540, 'UPI', 'bk-001', 'trp-001', veh1, drv1, 'FASTag Jaipur-Ajmer-Bhilwara', 'fastag-501.pdf', 'ramesh.driver@demo-agency.in', createdAt);
-  insertExp.run('exp-003', DEFAULT_AGENCY_ID, 'EXP-2026-003', offsetDateIso(-35), 'Fuel', 'trip', 15200, 'Card', 'bk-003', 'trp-003', veh3, drv3, 'Diesel for Jaisalmer circuit (165 L)', 'fuel-jaisalmer.pdf', 'fleet@demo-agency.in', createdAt);
-  insertExp.run('exp-004', DEFAULT_AGENCY_ID, 'EXP-2026-004', offsetDateIso(-34), 'Toll', 'trip', 1820, 'UPI', 'bk-003', 'trp-003', veh3, drv3, 'FASTag tolls Jaipur-Jodhpur-Jaisalmer', 'fastag-503.pdf', 'accounts@demo-agency.in', createdAt);
-  insertExp.run('exp-005', DEFAULT_AGENCY_ID, 'EXP-2026-005', offsetDateIso(-4), 'Fuel', 'trip', 2050, 'Cash', 'bk-004', 'trp-004', veh1, drv1, 'Diesel Agra highway', 'bpcl-004.jpg', 'ramesh.driver@demo-agency.in', createdAt);
-  insertExp.run('exp-006', DEFAULT_AGENCY_ID, 'EXP-2026-006', offsetDateIso(-1), 'Vehicle Maintenance', 'business', 6850, 'Bank Transfer', null, null, veh4, null, '15,000 km scheduled servicing Hycross', 'toyota-inv-412.pdf', 'fleet@demo-agency.in', createdAt);
-  insertExp.run('exp-007', DEFAULT_AGENCY_ID, 'EXP-2026-007', offsetDateIso(-10), 'Office Rent', 'business', 14000, 'Bank Transfer', null, null, null, null, 'Monthly dispatch office rent', 'rent-receipt.pdf', 'accounts@demo-agency.in', createdAt);
-  insertExp.run('exp-008', DEFAULT_AGENCY_ID, 'EXP-2026-008', offsetDateIso(-66), 'Fuel', 'trip', 11400, 'Card', 'bk-006', null, veh1, drv1, 'Mount Abu corporate circuit diesel', 'iocl-abu.pdf', 'fleet@demo-agency.in', createdAt);
-  insertExp.run('exp-009', DEFAULT_AGENCY_ID, 'EXP-2026-009', offsetDateIso(-64), 'Office Rent', 'business', 14000, 'Bank Transfer', null, null, null, null, 'Monthly dispatch office rent', 'rent-prev.pdf', 'accounts@demo-agency.in', createdAt);
-  insertExp.run('exp-010', DEFAULT_AGENCY_ID, 'EXP-2026-010', offsetDateIso(-33), 'Office Rent', 'business', 14000, 'Bank Transfer', null, null, null, null, 'Monthly dispatch office rent', 'rent-last.pdf', 'accounts@demo-agency.in', createdAt);
-
-  // Seed Driver Payments
-  const insertDrvPay = db.prepare(
-    `INSERT INTO driver_payments (id, agency_id, voucher_number, driver_id, trip_id, payment_date, payment_type, amount, payment_method, reference_no, notes, created_by, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-  insertDrvPay.run('dpay-001', DEFAULT_AGENCY_ID, 'VCH-2026-001', drv1, 'trp-001', todayIso(), 'Advance', 1500, 'Cash', 'CASH-01', 'Trip route advance for Udaipur', 'owner@demo-agency.in', createdAt);
-  insertDrvPay.run('dpay-002', DEFAULT_AGENCY_ID, 'VCH-2026-002', drv3, 'trp-003', offsetDateIso(-5), 'Per Trip', 4500, 'UPI', 'UPI77654321', 'Jaisalmer 5-day tour bata & trip fee', 'accounts@demo-agency.in', createdAt);
-  insertDrvPay.run('dpay-003', DEFAULT_AGENCY_ID, 'VCH-2026-003', drv1, 'trp-004', offsetDateIso(-4), 'Allowance', 400, 'UPI', 'UPI77654399', 'Agra trip daily allowance', 'accounts@demo-agency.in', createdAt);
-
-  // Seed Quotation & Invoice History
-  const insertDoc = db.prepare(
-    `INSERT INTO documents (id, agency_id, doc_type, doc_number, booking_id, customer_id, issue_date, subtotal, gst_rate, gst_amount, total_amount, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-  insertDoc.run('doc-001', DEFAULT_AGENCY_ID, 'invoice', 'INV-2026-001', 'bk-003', cust3, offsetDateIso(-5), 51900, 5, 2595, 54495, 'Paid', createdAt);
-  insertDoc.run('doc-002', DEFAULT_AGENCY_ID, 'quotation', 'QTN-2026-002', 'bk-005', cust2, todayIso(), 29300, 5, 1465, 30765, 'Sent', createdAt);
-
-  writeAudit(DEFAULT_AGENCY_ID, 'system', 'owner', 'WORKSPACE_INITIALIZED', 'agency', DEFAULT_AGENCY_ID, 'Initialized open-source SQLite TMS workspace');
-}
-
-seedInitialDataIfEmpty();
-
-// ---------------------------------------------------------------------------
-// 4. OPEN-SOURCE GEOCODING & ROUTING (OSRM + Nominatim + Indian Hubs Fallback)
+// 3. OPEN-SOURCE GEOCODING HUBS (Gonda / UP / Nepal / India Corridors)
 // ---------------------------------------------------------------------------
 const INDIAN_HUBS: Record<string, { lat: number; lng: number; label: string }> = {
+  // Samriddhi Travels Primary Hub & Regional Corridors (Gonda, Purvanchal, Awadh, Nepal)
+  gonda: { lat: 27.1339, lng: 81.9619, label: 'Gonda, Uttar Pradesh' },
+  shivala: { lat: 27.1412, lng: 81.9545, label: 'Shivala, Gonda' },
+  'chini mill': { lat: 27.1185, lng: 81.9781, label: 'Chini Mill, Gonda' },
+  'awas vikas': { lat: 27.1455, lng: 81.9698, label: 'Awas Vikas, Gonda' },
+  belsar: { lat: 26.9765, lng: 81.8942, label: 'Belsar, Gonda' },
+  ragadganj: { lat: 26.9241, lng: 81.8554, label: 'Ragadganj, Gonda' },
+  nawabganj: { lat: 26.8632, lng: 82.1422, label: 'Nawabganj, Gonda' },
+  tarabganj: { lat: 26.9522, lng: 81.9488, label: 'Tarabganj, Gonda' },
+  colonelganj: { lat: 27.1328, lng: 81.6961, label: 'Colonelganj, Gonda' },
+  itiyathok: { lat: 27.3264, lng: 82.0112, label: 'Itiyathok, Gonda' },
+  mankapur: { lat: 27.0345, lng: 82.2261, label: 'Mankapur, Gonda' },
+  maskinwa: { lat: 27.0012, lng: 82.3821, label: 'Maskinwa, Gonda' },
+  khargupur: { lat: 27.3822, lng: 81.9942, label: 'Khargupur, Gonda' },
+  balpur: { lat: 27.1362, lng: 81.8412, label: 'Balpur, Gonda' },
+  'jarwal road': { lat: 27.1725, lng: 81.5522, label: 'Jarwal Road, Bahraich' },
+  'gaura chauki': { lat: 27.1142, lng: 82.4412, label: 'Gaura Chauki, Gonda' },
+  umribegum: { lat: 26.8712, lng: 81.8721, label: 'Umri Begumganj, Gonda' },
+  ayodhya: { lat: 26.7922, lng: 82.1998, label: 'Ayodhya, Uttar Pradesh' },
+  'ayodhya airport': { lat: 26.7495, lng: 82.1508, label: 'Maharishi Valmiki Airport, Ayodhya' },
+  lucknow: { lat: 26.8467, lng: 80.9462, label: 'Lucknow, Uttar Pradesh' },
+  'lucknow airport': { lat: 26.7606, lng: 80.8893, label: 'CCS International Airport, Lucknow' },
+  'lucknow (charbagh)': { lat: 26.8318, lng: 80.9191, label: 'Charbagh, Lucknow' },
+  'lucknow (gomti nagar)': { lat: 26.8496, lng: 81.0072, label: 'Gomti Nagar, Lucknow' },
+  barabanki: { lat: 26.9239, lng: 81.1828, label: 'Barabanki, Uttar Pradesh' },
+  balrampur: { lat: 27.4309, lng: 82.1811, label: 'Balrampur, Uttar Pradesh' },
+  tulsipur: { lat: 27.5356, lng: 82.4119, label: 'Tulsipur, Balrampur' },
+  'devi patan': { lat: 27.5422, lng: 82.4168, label: 'Devi Patan Temple, Tulsipur' },
+  shravasti: { lat: 27.5152, lng: 82.0503, label: 'Shravasti, Uttar Pradesh' },
+  ikauna: { lat: 27.5481, lng: 81.9712, label: 'Ikauna, Shravasti' },
+  payagpur: { lat: 27.4052, lng: 81.7972, label: 'Payagpur, Bahraich' },
+  bahraich: { lat: 27.5742, lng: 81.5944, label: 'Bahraich, Uttar Pradesh' },
+  mahasi: { lat: 27.5788, lng: 81.4622, label: 'Mahasi, Bahraich' },
+  rupaideha: { lat: 28.0172, lng: 81.6184, label: 'Rupaideha Border, UP' },
+  nepalganj: { lat: 28.05, lng: 81.6167, label: 'Nepalgunj, Nepal' },
+  kathmandu: { lat: 27.7172, lng: 85.324, label: 'Kathmandu, Nepal' },
+  lumbini: { lat: 27.4833, lng: 83.2767, label: 'Lumbini, Nepal' },
+  basti: { lat: 26.814, lng: 82.763, label: 'Basti, Uttar Pradesh' },
+  vikramjot: { lat: 26.7885, lng: 82.4412, label: 'Vikramjot, Basti' },
+  khalilabad: { lat: 26.7745, lng: 83.0712, label: 'Khalilabad, Sant Kabir Nagar' },
+  'kabir nagar': { lat: 26.7801, lng: 83.0655, label: 'Sant Kabir Nagar, UP' },
+  gorakhpur: { lat: 26.7606, lng: 83.3732, label: 'Gorakhpur, Uttar Pradesh' },
+  'chauri chaura': { lat: 26.6481, lng: 83.5882, label: 'Chauri Chaura, Gorakhpur' },
+  shoratgarh: { lat: 27.3752, lng: 82.9312, label: 'Shohratgarh, Siddharthnagar' },
+  naugarh: { lat: 27.2745, lng: 83.0955, label: 'Naugarh, Siddharthnagar' },
+  barhani: { lat: 27.5082, lng: 82.8152, label: 'Barhni Border, UP' },
+  prayagraj: { lat: 25.4358, lng: 81.8463, label: 'Prayagraj, Uttar Pradesh' },
+  akbarpur: { lat: 26.4307, lng: 82.5364, label: 'Akbarpur, Ambedkar Nagar' },
+  haidergarh: { lat: 26.6095, lng: 81.3662, label: 'Haidergarh, Barabanki' },
+  sitapur: { lat: 27.5619, lng: 80.6826, label: 'Sitapur, Uttar Pradesh' },
+  lakhimpur: { lat: 27.9462, lng: 80.7787, label: 'Lakhimpur Kheri, UP' },
+  mahmoodabad: { lat: 27.2952, lng: 81.1242, label: 'Mahmudabad, Sitapur' },
+  ramnagar: { lat: 27.0942, lng: 81.4822, label: 'Ramnagar, Barabanki' },
+  orai: { lat: 25.9898, lng: 79.45, label: 'Orai, Uttar Pradesh' },
+  gwalior: { lat: 26.2183, lng: 78.1828, label: 'Gwalior, Madhya Pradesh' },
+  puri: { lat: 19.8135, lng: 85.8312, label: 'Puri, Odisha' },
+  'khatu shyam': { lat: 27.3676, lng: 75.4055, label: 'Khatu Shyam Ji, Rajasthan' },
+  bettiah: { lat: 26.8028, lng: 84.5169, label: 'Bettiah, Bihar' },
+  bhagalpur: { lat: 25.2425, lng: 86.9842, label: 'Bhagalpur, Bihar' },
+  // Pan-India Hubs
   jaipur: { lat: 26.9124, lng: 75.7873, label: 'Jaipur, Rajasthan' },
   udaipur: { lat: 24.5854, lng: 73.7125, label: 'Udaipur, Rajasthan' },
   jodhpur: { lat: 26.2389, lng: 73.0243, label: 'Jodhpur, Rajasthan' },
@@ -1214,8 +558,6 @@ const INDIAN_HUBS: Record<string, { lat: number; lng: number; label: string }> =
   agra: { lat: 27.1767, lng: 78.0081, label: 'Agra, Uttar Pradesh' },
   mathura: { lat: 27.4924, lng: 77.6737, label: 'Mathura, Uttar Pradesh' },
   varanasi: { lat: 25.3176, lng: 82.9739, label: 'Varanasi, Uttar Pradesh' },
-  lucknow: { lat: 26.8467, lng: 80.9462, label: 'Lucknow, Uttar Pradesh' },
-  ayodhya: { lat: 26.7922, lng: 82.1998, label: 'Ayodhya, Uttar Pradesh' },
   haridwar: { lat: 29.9457, lng: 78.1642, label: 'Haridwar, Uttarakhand' },
   rishikesh: { lat: 30.0869, lng: 78.2676, label: 'Rishikesh, Uttarakhand' },
   dehradun: { lat: 30.3165, lng: 78.0322, label: 'Dehradun, Uttarakhand' },
@@ -1246,6 +588,629 @@ const INDIAN_HUBS: Record<string, { lat: number; lng: number; label: string }> =
   indore: { lat: 22.7196, lng: 75.8577, label: 'Indore, Madhya Pradesh' },
   bhopal: { lat: 23.2599, lng: 77.4126, label: 'Bhopal, Madhya Pradesh' },
 };
+
+function resolveLocalHubCoord(place: string): [number, number] {
+  const clean = (place || '').trim().toLowerCase();
+  if (INDIAN_HUBS[clean]) return [INDIAN_HUBS[clean].lat, INDIAN_HUBS[clean].lng];
+  for (const [key, coord] of Object.entries(INDIAN_HUBS)) {
+    if (clean.includes(key) || key.includes(clean)) {
+      return [coord.lat, coord.lng];
+    }
+  }
+  return [27.1339, 81.9619]; // Default to Gonda hub
+}
+
+// ---------------------------------------------------------------------------
+// 4. SEED INITIAL SAMRIDDHI TRAVELS WORKSPACE DATA FROM ATTACHED SPREADSHEET
+// ---------------------------------------------------------------------------
+function seedInitialDataIfEmpty() {
+  const existing = db.prepare('SELECT COUNT(*) as cnt FROM agencies').get() as { cnt: number };
+  if (existing.cnt > 0) return;
+
+  const createdAt = nowIso();
+  const agencyName = 'Samriddhi Travels';
+
+  const csvPath = path.resolve(
+    process.cwd(),
+    'public/assets/aistudio/Samriddhi_Travels_Booking_Details_55c5e59d'
+  );
+  const csvContent = fs.existsSync(csvPath) ? fs.readFileSync(csvPath, 'utf8') : '';
+  const parsed = parseSamriddhiCsv(csvContent);
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('INSERT INTO agencies (id, name, created_at) VALUES (?, ?, ?)').run(
+      DEFAULT_AGENCY_ID,
+      agencyName,
+      createdAt
+    );
+
+    db.prepare(
+      `INSERT INTO agency_settings (
+        id, agency_id, agency_name, logo_url, business_address, contact_number, whatsapp_number,
+        email_address, website, gstin, pan, bank_name, account_holder, account_number, ifsc_code,
+        upi_id, default_gst_rate, default_min_km_per_day, terms_and_conditions, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      'set-default-001',
+      DEFAULT_AGENCY_ID,
+      agencyName,
+      '/src/assets/images/agency_default_emblem_1795459461912.jpg',
+      'Station Road, Civil Lines, Gonda, Uttar Pradesh 271001',
+      '9839902483',
+      '9839902483',
+      'alok@samriddhitravels.in',
+      'https://samriddhitravels.in',
+      '09AABCS4821K1Z5',
+      'AABCS4821K',
+      'State Bank of India',
+      'Samriddhi Travels (Alok Misra)',
+      '309812457891',
+      'SBIN0000142',
+      'samriddhitravels@sbi',
+      0,
+      250,
+      '1. Toll, parking, border tax & Nepal entry permits charged at actuals unless included in fixed Theka package. 2. Night halt charge applies after 10:00 PM. 3. Outstation per-KM billing calculated garage-to-garage from Gonda hub. 4. Advance booking confirmation adjustable in final settlement.',
+      createdAt
+    );
+
+    // Build deduplicated Driver directory from CSV trips
+    const driverPhoneByName = new Map<string, string>();
+    const driverOrder: string[] = ['Self (Pradeep)', 'Mukesh', 'Suraj Manorama', 'Yuvraj', 'Guddu Upp'];
+    for (const t of parsed.trips) {
+      if (!driverOrder.includes(t.driverName)) driverOrder.push(t.driverName);
+      if (t.driverMobile && !driverPhoneByName.has(t.driverName)) {
+        driverPhoneByName.set(t.driverName, t.driverMobile);
+      }
+    }
+
+    const insertDriver = db.prepare(
+      `INSERT INTO drivers (
+        id, agency_id, driver_code, full_name, mobile, email, address, licence_number, licence_expiry,
+        emergency_contact, joining_date, salary_type, monthly_salary, per_trip_rate, daily_allowance,
+        bank_details, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    const driverIdMap = new Map<string, string>();
+    driverOrder.forEach((name, idx) => {
+      const id = `drv-${String(idx + 1).padStart(3, '0')}`;
+      driverIdMap.set(name, id);
+      const mobile =
+        driverPhoneByName.get(name) ||
+        (name === 'Self (Pradeep)' ? '9450112233' : `9839${String(100000 + idx * 137).slice(0, 6)}`);
+      const emailSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
+      const isMukesh = name === 'Mukesh';
+      const isSelf = name === 'Self (Pradeep)';
+      insertDriver.run(
+        id,
+        DEFAULT_AGENCY_ID,
+        `DRV-${String(101 + idx)}`,
+        name,
+        mobile,
+        isMukesh ? 'mukesh.driver@samriddhitravels.in' : `${emailSlug}@samriddhitravels.in`,
+        'Gonda, Uttar Pradesh',
+        `UP43-202000${String(14500 + idx * 29)}`,
+        idx === 2 ? offsetDateIso(18) : offsetDateIso(240 + idx * 15),
+        '9839902483',
+        '2025-09-01',
+        isSelf ? 'Hybrid' : 'Per Trip',
+        0,
+        600,
+        500,
+        'SBI / UPI Settlement · Gonda Branch',
+        isSelf ? 'On Trip' : 'Available',
+        createdAt
+      );
+    });
+
+    // Seed 6 real Samriddhi Travels Staff & Driver Users (all 6 RBAC roles)
+    const insertUser = db.prepare(
+      `INSERT INTO users (id, agency_id, full_name, email, password_hash, role, driver_id, is_active, email_verified, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?)`
+    );
+    const initialHash = hashPassword(crypto.randomBytes(24).toString('hex'));
+    const mukeshDriverId = driverIdMap.get('Mukesh') || 'drv-002';
+
+    insertUser.run('usr-owner', DEFAULT_AGENCY_ID, 'Alok Misra', 'alok@samriddhitravels.in', initialHash, 'owner', null, createdAt);
+    insertUser.run('usr-admin', DEFAULT_AGENCY_ID, 'Pradeep Misra', 'pradeep@samriddhitravels.in', initialHash, 'admin', null, createdAt);
+    insertUser.run('usr-bm', DEFAULT_AGENCY_ID, 'Narsingh', 'narsingh@samriddhitravels.in', initialHash, 'booking_manager', null, createdAt);
+    insertUser.run('usr-acct', DEFAULT_AGENCY_ID, 'Ankur', 'ankur@samriddhitravels.in', initialHash, 'accountant', null, createdAt);
+    insertUser.run('usr-fleet', DEFAULT_AGENCY_ID, 'Suraj Manorama', 'suraj@samriddhitravels.in', initialHash, 'fleet_manager', null, createdAt);
+    insertUser.run('usr-drv1', DEFAULT_AGENCY_ID, 'Mukesh', 'mukesh.driver@samriddhitravels.in', initialHash, 'driver', mukeshDriverId, createdAt);
+
+    db.prepare('UPDATE drivers SET user_id = ? WHERE id = ?').run('usr-drv1', mukeshDriverId);
+
+    // Seed Samriddhi Travels Fleet (Maruti Ertiga CNG + Hyundai i20 CNG from actual spreadsheet)
+    const vehErtiga = 'veh-ertiga';
+    const vehI20 = 'veh-i20';
+    const insertVehicle = db.prepare(
+      `INSERT INTO vehicles (
+        id, agency_id, vehicle_code, registration_number, vehicle_name, category, seating_capacity,
+        model_year, fuel_type, current_km, default_per_km_rate, insurance_expiry, fitness_expiry,
+        permit_expiry, puc_expiry, assigned_driver_id, status, photo_url, notes, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    insertVehicle.run(
+      vehErtiga,
+      DEFAULT_AGENCY_ID,
+      'ST-01',
+      'UP-43-AT-4821',
+      'Maruti Suzuki Ertiga VXi CNG',
+      'MUV',
+      7,
+      '2024',
+      'CNG',
+      18500 + parsed.summary.ertigaKm,
+      13,
+      offsetDateIso(140),
+      offsetDateIso(295),
+      offsetDateIso(24),
+      offsetDateIso(75),
+      mukeshDriverId,
+      'On Trip',
+      '/src/assets/images/fleet_mpv_tourer_1795459462936.jpg',
+      'Primary 7-seater CNG/Petrol dual-fuel tourer for Gonda, Lucknow, Ayodhya & Nepal circuits',
+      createdAt
+    );
+
+    insertVehicle.run(
+      vehI20,
+      DEFAULT_AGENCY_ID,
+      'ST-02',
+      'UP-43-BC-2190',
+      'Hyundai i20 Sportz CNG',
+      'Hatchback',
+      4,
+      '2023',
+      'CNG',
+      34200 + parsed.summary.i20Km,
+      12,
+      offsetDateIso(16),
+      offsetDateIso(220),
+      offsetDateIso(195),
+      offsetDateIso(42),
+      driverIdMap.get('Self (Pradeep)') || 'drv-001',
+      'Available',
+      '/src/assets/images/fleet_executive_sedan_1795459462486.jpg',
+      'Compact CNG/Petrol hatchback ideal for Ayodhya, Tulsipur, Payagpur & Lucknow transfers',
+      createdAt
+    );
+
+    // Seed real maintenance entries extracted from Samriddhi Travels ledger notes
+    const insertMaint = db.prepare(
+      `INSERT INTO vehicle_maintenance (id, agency_id, vehicle_id, service_date, service_type, odometer_km, cost, next_due_date, vendor, notes, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    insertMaint.run('mnt-001', DEFAULT_AGENCY_ID, vehI20, '2026-03-18', 'Hyundai i20 Periodic Maintenance', 35100, 2100, '2026-09-18', 'Gonda Motors Service', 'Logged from Prayagraj trip settlement (Profit=2100 Maintenance for i20)', createdAt);
+    insertMaint.run('mnt-002', DEFAULT_AGENCY_ID, vehI20, '2026-05-01', 'i20 Cash Memo Parts & Service', 35420, 2500, '2026-11-01', 'Gonda Auto Spares', 'i20 cash memo recorded in May settlement reconciliation', createdAt);
+    insertMaint.run('mnt-003', DEFAULT_AGENCY_ID, vehErtiga, '2026-06-22', 'Ertiga Periodic Servicing & CNG Check', 48900, 3000, '2026-12-22', 'Maruti Arena Service Gonda', 'Car Maintenance ₹3,000 paid by Alok during June clearance', createdAt);
+
+    // Build deduplicated Customers from CSV trips
+    const insertCustomer = db.prepare(
+      `INSERT INTO customers (id, agency_id, customer_code, full_name, mobile, whatsapp, email, address, gst_number, company_name, category, notes, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    const customerIdMap = new Map<string, string>();
+    const customerCounts = new Map<string, number>();
+    for (const t of parsed.trips) {
+      const key = t.customerName.toLowerCase();
+      customerCounts.set(key, (customerCounts.get(key) || 0) + 1);
+    }
+
+    let custSeq = 1;
+    for (const t of parsed.trips) {
+      const key = t.customerName.toLowerCase();
+      if (customerIdMap.has(key)) continue;
+      const cid = `cust-${String(custSeq).padStart(3, '0')}`;
+      customerIdMap.set(key, cid);
+      const count = customerCounts.get(key) || 1;
+      const isAgent = ['JustDial', 'Narsingh', 'Ankur', 'V.K', 'GozoCabs'].includes(t.bookedBy) || /travels|studio|driver/i.test(t.customerName);
+      const category = count >= 4 ? 'VIP' : isAgent ? 'Travel Agent' : 'Individual';
+      insertCustomer.run(
+        cid,
+        DEFAULT_AGENCY_ID,
+        `ST-C${String(custSeq).padStart(3, '0')}`,
+        t.customerName,
+        t.customerMobile || '',
+        t.customerMobile || '',
+        '',
+        `${t.source}, Uttar Pradesh`,
+        '',
+        isAgent ? t.bookedBy : '',
+        category,
+        `Primary channel: ${t.bookedBy}${count > 1 ? ` · Repeat customer (${count} bookings)` : ''}`,
+        createdAt
+      );
+      custSeq++;
+    }
+
+    // Seed all Bookings, Trips, Direct Trip Expenses, Customer Receipts & Driver Payouts
+    const insertBooking = db.prepare(
+      `INSERT INTO bookings (
+        id, agency_id, booking_number, customer_id, customer_name, mobile, whatsapp, email,
+        pickup_location, destination, stops_json, journey_start_date, journey_start_time,
+        journey_end_date, journey_end_time, is_return_journey, vehicle_category,
+        assigned_vehicle_id, assigned_driver_id, passengers, estimated_distance_km,
+        estimated_duration_mins, booking_type, pricing_mode, per_km_rate, min_km_per_day,
+        fixed_package_amount, driver_allowance, toll_amount, parking_amount, state_tax_amount,
+        extra_charges, discount_amount, gst_rate, gst_amount, total_amount, advance_amount,
+        paid_amount, remaining_balance, status, special_instructions, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    const insertTrip = db.prepare(
+      `INSERT INTO trips (
+        id, agency_id, trip_number, booking_id, vehicle_id, driver_id, starting_location, destination,
+        stops_json, planned_distance_km, estimated_duration_mins, route_coords_json, departure_at,
+        arrival_at, starting_odometer, closing_odometer, total_km, extra_km, fuel_litres, fuel_cost,
+        toll_cost, parking_cost, driver_allowance, other_expenses, status, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    const insertCustPay = db.prepare(
+      `INSERT INTO customer_payments (id, agency_id, receipt_number, booking_id, customer_id, payment_date, payment_type, amount, payment_method, reference_no, notes, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    const insertExp = db.prepare(
+      `INSERT INTO expenses (id, agency_id, expense_number, expense_date, category, scope, amount, payment_method, booking_id, trip_id, vehicle_id, driver_id, description, receipt_name, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    const insertDrvPay = db.prepare(
+      `INSERT INTO driver_payments (id, agency_id, voucher_number, driver_id, trip_id, payment_date, payment_type, amount, payment_method, reference_no, notes, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    let ertigaOdo = 18500;
+    let i20Odo = 34200;
+    let expSeq = 1;
+    let paySeq = 1;
+    let dpaySeq = 1;
+
+    for (const t of parsed.trips) {
+      const bkId = `bk-${String(t.sno).padStart(3, '0')}`;
+      const trpId = `trp-${String(t.sno).padStart(3, '0')}`;
+      const custId = customerIdMap.get(t.customerName.toLowerCase()) || 'cust-001';
+      const vehId = t.vehicleKey === 'i20' ? vehI20 : vehErtiga;
+      const drvId = driverIdMap.get(t.driverName) || 'drv-001';
+
+      const paidAmount = Math.max(0, t.bookingAmount - t.pendingAmount);
+      const remainingBalance = Math.max(0, t.bookingAmount - paidAmount);
+      const estDurationMins = Math.max(45, Math.round((t.actualKm / 46) * 60));
+
+      const noteSegments = [
+        `Booked By: ${t.bookedBy}`,
+        `Fuel: ${t.fuelRaw}`,
+        t.thekaRaw ? `Rate: ${t.thekaRaw}` : '',
+        t.fuelPaidByCustomer ? "Fuel paid by customer (₹8,500)" : '',
+        t.finalStatusNote ? `Status Note: ${t.finalStatusNote}` : '',
+        t.settlementNote ? `Ledger: ${t.settlementNote}` : '',
+      ].filter(Boolean);
+
+      insertBooking.run(
+        bkId,
+        DEFAULT_AGENCY_ID,
+        `ST-${String(t.sno).padStart(3, '0')}`,
+        custId,
+        t.customerName,
+        t.customerMobile || '',
+        t.customerMobile || '',
+        '',
+        t.source,
+        t.destination,
+        JSON.stringify([]),
+        t.startDate,
+        t.startTime,
+        t.endDate,
+        t.endTime,
+        t.tripType === 'Round Trip' ? 1 : 0,
+        t.vehicleKey === 'i20' ? 'Hatchback' : 'MUV',
+        vehId,
+        drvId,
+        t.vehicleKey === 'i20' ? 4 : 6,
+        t.estimateKm || t.actualKm,
+        estDurationMins,
+        t.tripType,
+        t.pricingMode,
+        t.perKmRate,
+        250,
+        t.pricingMode === 'fixed_package' ? t.bookingAmount : 0,
+        t.driverCharge,
+        t.tollCost,
+        t.otherCost,
+        0,
+        t.brokerCharge,
+        0,
+        0,
+        0,
+        t.bookingAmount,
+        0,
+        paidAmount,
+        remainingBalance,
+        t.status,
+        noteSegments.join(' · '),
+        `${t.bookingDate}T08:00:00.000Z`,
+        createdAt
+      );
+
+      // Compute odometer progression and Leaflet route coordinates
+      const startOdo = t.vehicleKey === 'i20' ? i20Odo : ertigaOdo;
+      const endOdo = startOdo + t.actualKm;
+      if (t.vehicleKey === 'i20') i20Odo = endOdo;
+      else ertigaOdo = endOdo;
+
+      const srcCoord = resolveLocalHubCoord(t.source);
+      const dstCoord = resolveLocalHubCoord(t.destination);
+      const midCoord: [number, number] = [
+        Number(((srcCoord[0] + dstCoord[0]) / 2 + 0.04).toFixed(4)),
+        Number(((srcCoord[1] + dstCoord[1]) / 2 - 0.03).toFixed(4)),
+      ];
+      const coords =
+        srcCoord[0] === dstCoord[0] && srcCoord[1] === dstCoord[1]
+          ? [srcCoord, [srcCoord[0] + 0.06, srcCoord[1] + 0.06]]
+          : [srcCoord, midCoord, dstCoord];
+
+      insertTrip.run(
+        trpId,
+        DEFAULT_AGENCY_ID,
+        `TRP-${String(t.sno).padStart(3, '0')}`,
+        bkId,
+        vehId,
+        drvId,
+        t.source,
+        t.destination,
+        JSON.stringify([]),
+        t.estimateKm || t.actualKm,
+        estDurationMins,
+        JSON.stringify(coords),
+        `${t.startDate}T${t.startTime}:00.000Z`,
+        t.status === 'Completed' ? `${t.endDate}T${t.endTime}:00.000Z` : null,
+        startOdo,
+        t.status === 'Completed' ? endOdo : 0,
+        t.actualKm,
+        Math.max(0, t.actualKm - (t.estimateKm || t.actualKm)),
+        t.fuelCost > 0 ? Math.round(t.fuelCost / 90) : 0,
+        t.fuelCost,
+        t.tollCost,
+        t.otherCost,
+        t.driverCharge,
+        t.brokerCharge,
+        t.status === 'Completed' ? 'Completed' : 'Started',
+        noteSegments.join(' · '),
+        `${t.startDate}T${t.startTime}:00.000Z`,
+        createdAt
+      );
+
+      // Customer Receipt for collected amount
+      if (paidAmount > 0) {
+        insertCustPay.run(
+          `pay-${String(paySeq).padStart(4, '0')}`,
+          DEFAULT_AGENCY_ID,
+          `RCP-${String(paySeq).padStart(4, '0')}`,
+          bkId,
+          custId,
+          t.endDate,
+          remainingBalance > 0 ? 'Partial' : 'Final',
+          paidAmount,
+          t.bookedBy === 'JustDial' ? 'UPI' : 'Cash',
+          `ST-REF-${t.sno}`,
+          t.finalStatusNote || `${t.source} → ${t.destination} (${t.bookedBy})`,
+          'alok@samriddhitravels.in',
+          createdAt
+        );
+        paySeq++;
+      }
+
+      // Direct Trip Expenses (Fuel, Driver Charge, Toll, Broker Commission, Other/Parking)
+      const pushTripExpense = (category: string, amount: number, desc: string) => {
+        if (amount <= 0) return;
+        insertExp.run(
+          `exp-${String(expSeq).padStart(4, '0')}`,
+          DEFAULT_AGENCY_ID,
+          `EXP-${String(expSeq).padStart(4, '0')}`,
+          t.startDate,
+          category,
+          'trip',
+          amount,
+          'Cash',
+          bkId,
+          trpId,
+          vehId,
+          drvId,
+          desc,
+          '',
+          'pradeep@samriddhitravels.in',
+          createdAt
+        );
+        expSeq++;
+      };
+
+      pushTripExpense('Fuel', t.fuelCost, `${t.fuelRaw} fuel · ${t.source} → ${t.destination} (${t.actualKm} km)`);
+      pushTripExpense('Driver Allowance', t.driverCharge, `Driver charge (${t.driverName}) · ${t.source} → ${t.destination}`);
+      pushTripExpense('Toll', t.tollCost, `Highway toll · ${t.source} → ${t.destination}`);
+      pushTripExpense('Commission', t.brokerCharge, `Broker commission (${t.bookedBy}) · ST-${String(t.sno).padStart(3, '0')}`);
+      pushTripExpense(
+        /park|stand/i.test(t.otherCostNote) ? 'Parking' : 'Miscellaneous',
+        t.otherCost,
+        t.otherCostNote ? `${t.otherCostNote} · ${t.source} → ${t.destination}` : `Other trip cost · ${t.source} → ${t.destination}`
+      );
+
+      // Record Driver Payout voucher for completed trips with driver charge
+      if (t.driverCharge > 0 && t.status === 'Completed') {
+        insertDrvPay.run(
+          `dpay-${String(dpaySeq).padStart(4, '0')}`,
+          DEFAULT_AGENCY_ID,
+          `VCH-${String(dpaySeq).padStart(4, '0')}`,
+          drvId,
+          trpId,
+          t.endDate,
+          'Per Trip',
+          t.driverCharge,
+          'Cash',
+          `DRV-ST-${t.sno}`,
+          `${t.source} → ${t.destination} (${t.actualKm} km)`,
+          'pradeep@samriddhitravels.in',
+          createdAt
+        );
+        dpaySeq++;
+      }
+    }
+
+    // Seed General Business Maintenance Expenses extracted from spreadsheet notes
+    const pushBizExpense = (date: string, category: string, amount: number, vehId: string | null, desc: string) => {
+      insertExp.run(
+        `exp-${String(expSeq).padStart(4, '0')}`,
+        DEFAULT_AGENCY_ID,
+        `EXP-${String(expSeq).padStart(4, '0')}`,
+        date,
+        category,
+        'business',
+        amount,
+        'Cash',
+        null,
+        null,
+        vehId,
+        null,
+        desc,
+        '',
+        'alok@samriddhitravels.in',
+        createdAt
+      );
+      expSeq++;
+    };
+    pushBizExpense('2026-03-18', 'Vehicle Maintenance', 2100, vehI20, 'Hyundai i20 Maintenance (from Prayagraj trip ledger)');
+    pushBizExpense('2026-04-05', 'Vehicle Maintenance', 250, vehErtiga, 'Ertiga car washing after Kathmandu trip');
+    pushBizExpense('2026-05-01', 'Vehicle Maintenance', 2500, vehI20, 'Hyundai i20 cash memo service & parts');
+    pushBizExpense('2026-05-12', 'Repairs', 450, vehErtiga, 'Meter service / repair charge (May ledger)');
+    pushBizExpense('2026-06-22', 'Vehicle Maintenance', 3000, vehErtiga, 'Ertiga periodic servicing & CNG maintenance (paid by Alok)');
+
+    // Seed Sample GST Invoices & Quotations for flagship Samriddhi Travels trips
+    const insertDoc = db.prepare(
+      `INSERT INTO documents (id, agency_id, doc_type, doc_number, booking_id, customer_id, issue_date, subtotal, gst_rate, gst_amount, total_amount, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    const puriTrip = parsed.trips.find((t) => t.sno === 98);
+    if (puriTrip) {
+      insertDoc.run('doc-001', DEFAULT_AGENCY_ID, 'invoice', 'ST-INV-098', 'bk-098', customerIdMap.get(puriTrip.customerName.toLowerCase()) || 'cust-001', puriTrip.endDate, puriTrip.bookingAmount, 0, 0, puriTrip.bookingAmount, 'Paid', createdAt);
+    }
+    const khatuTrip = parsed.trips.find((t) => t.sno === 50);
+    if (khatuTrip) {
+      insertDoc.run('doc-002', DEFAULT_AGENCY_ID, 'invoice', 'ST-INV-050', 'bk-050', customerIdMap.get(khatuTrip.customerName.toLowerCase()) || 'cust-001', khatuTrip.endDate, khatuTrip.bookingAmount, 0, 0, khatuTrip.bookingAmount, 'Paid', createdAt);
+    }
+    const rishikeshTrip = parsed.trips.find((t) => t.sno === 154);
+    if (rishikeshTrip) {
+      insertDoc.run('doc-003', DEFAULT_AGENCY_ID, 'quotation', 'ST-QTN-154', 'bk-154', customerIdMap.get(rishikeshTrip.customerName.toLowerCase()) || 'cust-001', rishikeshTrip.bookingDate, rishikeshTrip.bookingAmount, 0, 0, rishikeshTrip.bookingAmount, 'Sent', createdAt);
+    }
+
+    // Seed initial Balance Sheet ledger derived from real partner/maintenance notes in Booking Info CSV
+    const initialBalanceEntries = extractInitialBalanceSheetFromBookingCsv(parsed);
+    const insertBs = db.prepare(
+      `INSERT INTO balance_sheet_entries (
+        id, agency_id, entry_date, month_label, account_head, category, description,
+        credit_amount, debit_amount, running_balance, status, source_sheet, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    initialBalanceEntries.forEach((entry, idx) => {
+      insertBs.run(
+        `bs-${String(idx + 1).padStart(3, '0')}`,
+        DEFAULT_AGENCY_ID,
+        entry.entry_date,
+        entry.month_label,
+        entry.account_head,
+        entry.category,
+        entry.description,
+        entry.credit_amount,
+        entry.debit_amount,
+        entry.running_balance,
+        entry.status,
+        entry.source_sheet,
+        createdAt
+      );
+    });
+
+    // Seed initial Advance Bookings pipeline from real advance-reserved rows in Booking Info CSV
+    const initialAdvBookings = extractInitialAdvanceBookingsFromBookingCsv(parsed);
+    const insertAdv = db.prepare(
+      `INSERT INTO advance_bookings (
+        id, agency_id, advance_ref, booking_date, travel_date, return_date, customer_name,
+        customer_mobile, booked_by, source_location, destination, vehicle_preference, trip_type,
+        estimated_km, estimated_fare, advance_amount, balance_amount, payment_mode, received_by,
+        status, notes, converted_booking_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    initialAdvBookings.forEach((adv, idx) => {
+      const convertedBkId =
+        adv.status === 'Converted'
+          ? `bk-${adv.advance_ref.replace(/^ADV-/, '').padStart(3, '0')}`
+          : null;
+      const existingBk = convertedBkId
+        ? db.prepare('SELECT id FROM bookings WHERE id = ?').get(convertedBkId)
+        : null;
+      insertAdv.run(
+        `adv-${String(idx + 1).padStart(3, '0')}`,
+        DEFAULT_AGENCY_ID,
+        adv.advance_ref,
+        adv.booking_date,
+        adv.travel_date,
+        adv.return_date,
+        adv.customer_name,
+        adv.customer_mobile,
+        adv.booked_by,
+        adv.source_location,
+        adv.destination,
+        adv.vehicle_preference,
+        adv.trip_type,
+        adv.estimated_km,
+        adv.estimated_fare,
+        adv.advance_amount,
+        adv.balance_amount,
+        adv.payment_mode,
+        adv.received_by,
+        adv.status,
+        adv.notes,
+        existingBk ? convertedBkId : null,
+        createdAt
+      );
+    });
+
+    // Store Partner Settlement Reconciliation notes in audit_logs for traceability
+    for (const s of parsed.settlementNotes.slice(0, 25)) {
+      const msg = [s.finalStatusNote, s.settlementNote].filter(Boolean).join(' · ');
+      if (msg) {
+        writeAudit(
+          DEFAULT_AGENCY_ID,
+          'alok@samriddhitravels.in',
+          'owner',
+          'PARTNER_SETTLEMENT_NOTE',
+          'ledger',
+          s.sno ? `ST-${String(s.sno).padStart(3, '0')}` : s.monthSection,
+          `[${s.monthSection}] ${msg}`
+        );
+      }
+    }
+
+    writeAudit(
+      DEFAULT_AGENCY_ID,
+      'system',
+      'owner',
+      'WORKSPACE_INITIALIZED',
+      'agency',
+      DEFAULT_AGENCY_ID,
+      `Imported ${parsed.trips.length} verified trips from Samriddhi Travels booking register (Sept 2025 – Nov 2026)`
+    );
+
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+seedInitialDataIfEmpty();
 
 async function geocodePlace(query: string): Promise<{ lat: number; lng: number; label: string }> {
   const clean = query.trim().toLowerCase();
@@ -3111,6 +3076,8 @@ app.get('/api/workspace', authenticate, (req: AuthedRequest, res) => {
       customer_payments: [],
       driver_payments: driverPayments,
       documents: [],
+      balance_sheet_entries: [],
+      advance_bookings: [],
       users: [],
       audit_logs: [],
     });
@@ -3153,9 +3120,665 @@ app.get('/api/workspace', authenticate, (req: AuthedRequest, res) => {
     customer_payments: db.prepare('SELECT * FROM customer_payments WHERE agency_id = ? ORDER BY payment_date DESC, created_at DESC').all(agencyId),
     driver_payments: db.prepare('SELECT * FROM driver_payments WHERE agency_id = ? ORDER BY payment_date DESC, created_at DESC').all(agencyId),
     documents: db.prepare('SELECT * FROM documents WHERE agency_id = ? ORDER BY created_at DESC').all(agencyId),
+    balance_sheet_entries: db
+      .prepare('SELECT * FROM balance_sheet_entries WHERE agency_id = ? ORDER BY entry_date DESC, created_at DESC')
+      .all(agencyId),
+    advance_bookings: db
+      .prepare('SELECT * FROM advance_bookings WHERE agency_id = ? ORDER BY CASE status WHEN \'Confirmed\' THEN 0 WHEN \'Converted\' THEN 1 ELSE 2 END, travel_date DESC')
+      .all(agencyId),
     users,
     audit_logs: auditLogs,
   });
+});
+
+// ---------------------------------------------------------------------------
+// 16B. BALANCE SHEET, ADVANCE BOOKINGS & 3-SHEET EXCEL WORKBOOK IMPORT ROUTES
+// ---------------------------------------------------------------------------
+app.post('/api/balance-sheet', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
+  const b = req.body;
+  const accountHead = String(b.account_head || '').trim();
+  const description = String(b.description || '').trim();
+  const credit = Math.max(0, Number(b.credit_amount) || 0);
+  const debit = Math.max(0, Number(b.debit_amount) || 0);
+  if (!accountHead || (!description && credit === 0 && debit === 0)) {
+    res.status(400).json({ error: 'Account head and amount/description are required.' });
+    return;
+  }
+
+  const entryDate = String(b.entry_date || new Date().toISOString().slice(0, 10));
+  const dt = new Date(`${entryDate}T00:00:00`);
+  const monthLabel = Number.isNaN(dt.getTime())
+    ? 'General'
+    : dt.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+
+  const lastBal = db
+    .prepare('SELECT running_balance FROM balance_sheet_entries WHERE agency_id = ? ORDER BY entry_date DESC, created_at DESC LIMIT 1')
+    .get(req.user!.agency_id) as { running_balance: number } | undefined;
+  const runningBalance = Math.round(((lastBal?.running_balance || 0) + credit - debit) * 100) / 100;
+
+  const id = newId('bs');
+  db.prepare(
+    `INSERT INTO balance_sheet_entries (
+      id, agency_id, entry_date, month_label, account_head, category, description,
+      credit_amount, debit_amount, running_balance, status, source_sheet, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    req.user!.agency_id,
+    entryDate,
+    monthLabel,
+    accountHead,
+    String(b.category || 'Partner Settlement'),
+    description,
+    credit,
+    debit,
+    runningBalance,
+    b.status === 'Pending' ? 'Pending' : 'Settled',
+    String(b.source_sheet || 'Manual'),
+    nowIso()
+  );
+
+  writeAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'BALANCE_SHEET_ENTRY_CREATED',
+    'balance_sheet',
+    id,
+    `${accountHead}: +₹${credit} / -₹${debit}`
+  );
+  const entry = db.prepare('SELECT * FROM balance_sheet_entries WHERE id = ?').get(id);
+  res.status(201).json({ entry });
+});
+
+app.delete('/api/balance-sheet/:id', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM balance_sheet_entries WHERE id = ? AND agency_id = ?').run(req.params.id, req.user!.agency_id);
+  res.json({ ok: true });
+});
+
+app.post('/api/advance-bookings', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
+  const b = req.body;
+  const customerName = String(b.customer_name || '').trim();
+  const sourceLocation = String(b.source_location || 'Gonda').trim();
+  const destination = String(b.destination || '').trim();
+  const travelDate = String(b.travel_date || '').trim();
+  if (!customerName || !destination || !travelDate) {
+    res.status(400).json({ error: 'Customer name, destination, and travel date are required.' });
+    return;
+  }
+
+  const estimatedFare = Math.max(0, Number(b.estimated_fare) || 0);
+  const advanceAmount = Math.max(0, Number(b.advance_amount) || 0);
+  const balanceAmount = Math.max(0, estimatedFare - advanceAmount);
+  const id = newId('adv');
+  const countRow = db
+    .prepare('SELECT COUNT(*) as cnt FROM advance_bookings WHERE agency_id = ?')
+    .get(req.user!.agency_id) as { cnt: number };
+  const advanceRef = String(b.advance_ref || `ADV-${String(countRow.cnt + 1).padStart(3, '0')}`);
+
+  db.prepare(
+    `INSERT INTO advance_bookings (
+      id, agency_id, advance_ref, booking_date, travel_date, return_date, customer_name,
+      customer_mobile, booked_by, source_location, destination, vehicle_preference, trip_type,
+      estimated_km, estimated_fare, advance_amount, balance_amount, payment_mode, received_by,
+      status, notes, converted_booking_id, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+  ).run(
+    id,
+    req.user!.agency_id,
+    advanceRef,
+    String(b.booking_date || new Date().toISOString().slice(0, 10)),
+    travelDate,
+    String(b.return_date || travelDate),
+    customerName,
+    String(b.customer_mobile || ''),
+    String(b.booked_by || 'Direct / Self'),
+    sourceLocation,
+    destination,
+    String(b.vehicle_preference || 'Ertiga'),
+    b.trip_type === 'One Way' ? 'One Way' : 'Round Trip',
+    Math.max(0, Number(b.estimated_km) || 150),
+    estimatedFare,
+    advanceAmount,
+    balanceAmount,
+    String(b.payment_mode || 'UPI'),
+    String(b.received_by || req.user!.full_name),
+    'Confirmed',
+    String(b.notes || ''),
+    nowIso()
+  );
+
+  writeAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'ADVANCE_BOOKING_CREATED',
+    'advance_booking',
+    id,
+    `${advanceRef} · ${customerName} (${sourceLocation} → ${destination})`
+  );
+  const record = db.prepare('SELECT * FROM advance_bookings WHERE id = ?').get(id);
+  res.status(201).json({ advance_booking: record });
+});
+
+app.patch('/api/advance-bookings/:id', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
+  const status = String(req.body.status || 'Confirmed');
+  if (!['Confirmed', 'Converted', 'Cancelled'].includes(status)) {
+    res.status(400).json({ error: 'Invalid status.' });
+    return;
+  }
+  db.prepare('UPDATE advance_bookings SET status = ? WHERE id = ? AND agency_id = ?').run(
+    status,
+    req.params.id,
+    req.user!.agency_id
+  );
+  const record = db.prepare('SELECT * FROM advance_bookings WHERE id = ?').get(req.params.id);
+  res.json({ advance_booking: record });
+});
+
+app.post('/api/advance-bookings/:id/convert', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
+  const adv = db
+    .prepare('SELECT * FROM advance_bookings WHERE id = ? AND agency_id = ?')
+    .get(req.params.id, req.user!.agency_id) as Record<string, unknown> | undefined;
+  if (!adv) {
+    res.status(404).json({ error: 'Advance booking not found.' });
+    return;
+  }
+  if (adv.status === 'Converted' && adv.converted_booking_id) {
+    res.json({ booking_id: adv.converted_booking_id, alreadyConverted: true });
+    return;
+  }
+
+  const agencyId = req.user!.agency_id;
+  const now = nowIso();
+  const custName = String(adv.customer_name || 'Guest');
+  const custMobile = String(adv.customer_mobile || '');
+
+  db.exec('BEGIN');
+  try {
+    let customer = db
+      .prepare('SELECT id FROM customers WHERE agency_id = ? AND LOWER(full_name) = LOWER(?) LIMIT 1')
+      .get(agencyId, custName) as { id: string } | undefined;
+    if (!customer) {
+      const custId = newId('cust');
+      const cCount = (db.prepare('SELECT COUNT(*) as c FROM customers WHERE agency_id = ?').get(agencyId) as { c: number }).c;
+      db.prepare(
+        `INSERT INTO customers (id, agency_id, customer_code, full_name, mobile, whatsapp, email, address, gst_number, company_name, category, notes, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, '', ?, '', '', 'Individual', ?, ?)`
+      ).run(
+        custId,
+        agencyId,
+        `ST-C${String(cCount + 1).padStart(3, '0')}`,
+        custName,
+        custMobile,
+        custMobile,
+        `${String(adv.source_location || 'Gonda')}, UP`,
+        `Converted from ${String(adv.advance_ref)}`,
+        now
+      );
+      customer = { id: custId };
+    }
+
+    const vehPref = String(adv.vehicle_preference || 'Ertiga').toLowerCase();
+    const veh = db
+      .prepare(
+        `SELECT id, category FROM vehicles WHERE agency_id = ? AND LOWER(vehicle_name) LIKE ? LIMIT 1`
+      )
+      .get(agencyId, vehPref.includes('i20') ? '%i20%' : '%ertiga%') as { id: string; category: string } | undefined;
+
+    const bkCount = (db.prepare('SELECT COUNT(*) as c FROM bookings WHERE agency_id = ?').get(agencyId) as { c: number }).c;
+    const bkId = newId('bk');
+    const bkNum = `ST-${String(bkCount + 1).padStart(3, '0')}`;
+    const totalAmount = Number(adv.estimated_fare) || 0;
+    const advanceAmount = Number(adv.advance_amount) || 0;
+    const remainingBalance = Math.max(0, totalAmount - advanceAmount);
+
+    db.prepare(
+      `INSERT INTO bookings (
+        id, agency_id, booking_number, customer_id, customer_name, mobile, whatsapp, email,
+        pickup_location, destination, stops_json, journey_start_date, journey_start_time,
+        journey_end_date, journey_end_time, is_return_journey, vehicle_category,
+        assigned_vehicle_id, assigned_driver_id, passengers, estimated_distance_km,
+        estimated_duration_mins, booking_type, pricing_mode, per_km_rate, min_km_per_day,
+        fixed_package_amount, driver_allowance, toll_amount, parking_amount, state_tax_amount,
+        extra_charges, discount_amount, gst_rate, gst_amount, total_amount, advance_amount,
+        paid_amount, remaining_balance, status, special_instructions, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, '[]', ?, '08:00', ?, '20:00', ?, ?, ?, NULL, 4, ?, ?, ?, 'fixed_package', 13, 250, ?, 0, 0, 0, 0, 0, 0, 0, 0, ?, ?, ?, ?, 'Confirmed', ?, ?, ?)`
+    ).run(
+      bkId,
+      agencyId,
+      bkNum,
+      customer.id,
+      custName,
+      custMobile,
+      custMobile,
+      String(adv.source_location || 'Gonda'),
+      String(adv.destination || 'Lucknow'),
+      String(adv.travel_date),
+      String(adv.return_date || adv.travel_date),
+      adv.trip_type === 'Round Trip' ? 1 : 0,
+      veh?.category || 'MUV',
+      veh?.id || null,
+      Number(adv.estimated_km) || 150,
+      Math.round(((Number(adv.estimated_km) || 150) / 48) * 60),
+      adv.trip_type === 'One Way' ? 'One Way' : 'Round Trip',
+      totalAmount,
+      totalAmount,
+      advanceAmount,
+      advanceAmount,
+      remainingBalance,
+      `Booked By: ${String(adv.booked_by || 'Direct / Self')} · Advance Ref ${String(adv.advance_ref)}${adv.notes ? ` · ${String(adv.notes)}` : ''}`,
+      now,
+      now
+    );
+
+    if (advanceAmount > 0) {
+      db.prepare(
+        `INSERT INTO customer_payments (id, agency_id, receipt_number, booking_id, customer_id, payment_date, payment_type, amount, payment_method, reference_no, notes, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'Advance', ?, ?, ?, ?, ?, ?)`
+      ).run(
+        newId('cpay'),
+        agencyId,
+        `RCP-${Date.now().toString().slice(-6)}`,
+        bkId,
+        customer.id,
+        String(adv.booking_date || now.slice(0, 10)),
+        advanceAmount,
+        String(adv.payment_mode || 'UPI'),
+        String(adv.advance_ref),
+        `Advance token collected by ${String(adv.received_by || req.user!.full_name)}`,
+        req.user!.email,
+        now
+      );
+    }
+
+    const trpId = newId('trp');
+    const pickupCoord = resolveLocalHubCoord(String(adv.source_location || 'Gonda'));
+    const destCoord = resolveLocalHubCoord(String(adv.destination || 'Lucknow'));
+    db.prepare(
+      `INSERT INTO trips (
+        id, agency_id, trip_number, booking_id, vehicle_id, driver_id, starting_location, destination,
+        stops_json, planned_distance_km, estimated_duration_mins, route_coords_json, departure_at,
+        arrival_at, starting_odometer, closing_odometer, total_km, extra_km, fuel_litres, fuel_cost,
+        toll_cost, parking_cost, driver_allowance, other_expenses, status, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, '[]', ?, ?, ?, NULL, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'Scheduled', ?, ?, ?)`
+    ).run(
+      trpId,
+      agencyId,
+      `TRP-${String(bkCount + 1).padStart(3, '0')}`,
+      bkId,
+      veh?.id || null,
+      String(adv.source_location || 'Gonda'),
+      String(adv.destination || 'Lucknow'),
+      Number(adv.estimated_km) || 150,
+      Math.round(((Number(adv.estimated_km) || 150) / 48) * 60),
+      JSON.stringify([pickupCoord, destCoord]),
+      `Dispatched from Advance Booking ${String(adv.advance_ref)}`,
+      now,
+      now
+    );
+
+    db.prepare(`UPDATE advance_bookings SET status = 'Converted', converted_booking_id = ? WHERE id = ?`).run(bkId, req.params.id);
+    db.exec('COMMIT');
+
+    writeAudit(
+      agencyId,
+      req.user!.email,
+      req.user!.role,
+      'ADVANCE_BOOKING_CONVERTED',
+      'advance_booking',
+      String(req.params.id),
+      `Converted ${String(adv.advance_ref)} into Booking ${bkNum}`
+    );
+
+    res.json({ ok: true, booking_id: bkId, booking_number: bkNum, trip_id: trpId });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Conversion failed.' });
+  }
+});
+
+app.delete('/api/advance-bookings/:id', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
+  db.prepare('DELETE FROM advance_bookings WHERE id = ? AND agency_id = ?').run(req.params.id, req.user!.agency_id);
+  res.json({ ok: true });
+});
+
+app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
+  const agencyId = req.user!.agency_id;
+  const mode: 'merge' | 'replace' = req.body.mode === 'replace' ? 'replace' : 'merge';
+  const bookingInfoRows: ParsedSamriddhiTrip[] = Array.isArray(req.body.bookingInfoRows) ? req.body.bookingInfoRows : [];
+  const balanceSheetRows: ParsedBalanceSheetRow[] = Array.isArray(req.body.balanceSheetRows) ? req.body.balanceSheetRows : [];
+  const advanceBookingRows: ParsedAdvanceBookingRow[] = Array.isArray(req.body.advanceBookingRows) ? req.body.advanceBookingRows : [];
+  const ignoredSheets: Array<{ name: string; reason: string }> = Array.isArray(req.body.ignoredSheets) ? req.body.ignoredSheets : [];
+
+  if (bookingInfoRows.length === 0 && balanceSheetRows.length === 0 && advanceBookingRows.length === 0) {
+    res.status(400).json({ error: 'No rows found in Booking Info, Balance Sheet, or Advance booking sheets.' });
+    return;
+  }
+
+  const now = nowIso();
+  let importedBookings = 0;
+  let importedBalance = 0;
+  let importedAdvance = 0;
+
+  db.exec('BEGIN');
+  try {
+    // 1. Balance Sheet rows (Sheet 2)
+    if (balanceSheetRows.length > 0) {
+      if (mode === 'replace') {
+        db.prepare('DELETE FROM balance_sheet_entries WHERE agency_id = ?').run(agencyId);
+      }
+      const insertBs = db.prepare(
+        `INSERT INTO balance_sheet_entries (
+          id, agency_id, entry_date, month_label, account_head, category, description,
+          credit_amount, debit_amount, running_balance, status, source_sheet, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const row of balanceSheetRows) {
+        insertBs.run(
+          newId('bs'),
+          agencyId,
+          String(row.entry_date || now.slice(0, 10)),
+          String(row.month_label || 'General'),
+          String(row.account_head || 'Samriddhi General Ledger'),
+          String(row.category || 'Partner Settlement'),
+          String(row.description || ''),
+          Math.max(0, Number(row.credit_amount) || 0),
+          Math.max(0, Number(row.debit_amount) || 0),
+          Number(row.running_balance) || 0,
+          row.status === 'Pending' ? 'Pending' : 'Settled',
+          'Balance Sheet',
+          now
+        );
+        importedBalance++;
+      }
+    }
+
+    // 2. Advance Booking rows (Sheet 3)
+    if (advanceBookingRows.length > 0) {
+      if (mode === 'replace') {
+        db.prepare('DELETE FROM advance_bookings WHERE agency_id = ?').run(agencyId);
+      }
+      const insertAdv = db.prepare(
+        `INSERT INTO advance_bookings (
+          id, agency_id, advance_ref, booking_date, travel_date, return_date, customer_name,
+          customer_mobile, booked_by, source_location, destination, vehicle_preference, trip_type,
+          estimated_km, estimated_fare, advance_amount, balance_amount, payment_mode, received_by,
+          status, notes, converted_booking_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+      );
+      for (const row of advanceBookingRows) {
+        insertAdv.run(
+          newId('adv'),
+          agencyId,
+          String(row.advance_ref || `ADV-${Date.now().toString().slice(-4)}`),
+          String(row.booking_date || now.slice(0, 10)),
+          String(row.travel_date || now.slice(0, 10)),
+          String(row.return_date || row.travel_date || now.slice(0, 10)),
+          String(row.customer_name || 'Guest'),
+          String(row.customer_mobile || ''),
+          String(row.booked_by || 'Direct / Self'),
+          String(row.source_location || 'Gonda'),
+          String(row.destination || 'Lucknow'),
+          String(row.vehicle_preference || 'Ertiga'),
+          row.trip_type === 'One Way' ? 'One Way' : 'Round Trip',
+          Math.max(0, Number(row.estimated_km) || 0),
+          Math.max(0, Number(row.estimated_fare) || 0),
+          Math.max(0, Number(row.advance_amount) || 0),
+          Math.max(0, Number(row.balance_amount) || 0),
+          String(row.payment_mode || 'UPI'),
+          String(row.received_by || 'Alok Misra'),
+          ['Confirmed', 'Converted', 'Cancelled'].includes(row.status) ? row.status : 'Confirmed',
+          String(row.notes || ''),
+          now
+        );
+        importedAdvance++;
+      }
+    }
+
+    // 3. Booking Info rows (Sheet 1)
+    if (bookingInfoRows.length > 0) {
+      if (mode === 'replace') {
+        db.prepare('DELETE FROM expenses WHERE agency_id = ? AND scope = \'trip\'').run(agencyId);
+        db.prepare('DELETE FROM customer_payments WHERE agency_id = ?').run(agencyId);
+        db.prepare('DELETE FROM driver_payments WHERE agency_id = ?').run(agencyId);
+        db.prepare('DELETE FROM documents WHERE agency_id = ?').run(agencyId);
+        db.prepare('DELETE FROM trips WHERE agency_id = ?').run(agencyId);
+        db.prepare('DELETE FROM bookings WHERE agency_id = ?').run(agencyId);
+      }
+
+      const ertigaVeh = db
+        .prepare("SELECT id FROM vehicles WHERE agency_id = ? AND LOWER(vehicle_name) LIKE '%ertiga%' LIMIT 1")
+        .get(agencyId) as { id: string } | undefined;
+      const i20Veh = db
+        .prepare("SELECT id FROM vehicles WHERE agency_id = ? AND LOWER(vehicle_name) LIKE '%i20%' LIMIT 1")
+        .get(agencyId) as { id: string } | undefined;
+
+      const existingBkCount = (
+        db.prepare('SELECT COUNT(*) as c FROM bookings WHERE agency_id = ?').get(agencyId) as { c: number }
+      ).c;
+
+      let seqOffset = mode === 'replace' ? 0 : existingBkCount;
+
+      for (const t of bookingInfoRows) {
+        seqOffset++;
+        const bkNum =
+          mode === 'replace'
+            ? `ST-${String(t.sno || seqOffset).padStart(3, '0')}`
+            : `ST-IMP-${String(seqOffset).padStart(3, '0')}`;
+        const existingCheck = db.prepare('SELECT id FROM bookings WHERE booking_number = ?').get(bkNum);
+        const finalBkNum = existingCheck ? `${bkNum}-${Date.now().toString().slice(-3)}` : bkNum;
+
+        let cust = db
+          .prepare('SELECT id FROM customers WHERE agency_id = ? AND LOWER(full_name) = LOWER(?) LIMIT 1')
+          .get(agencyId, t.customerName || 'Guest') as { id: string } | undefined;
+        if (!cust) {
+          const cid = newId('cust');
+          const cCnt = (db.prepare('SELECT COUNT(*) as c FROM customers WHERE agency_id = ?').get(agencyId) as { c: number }).c;
+          db.prepare(
+            `INSERT INTO customers (id, agency_id, customer_code, full_name, mobile, whatsapp, email, address, gst_number, company_name, category, notes, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, '', ?, '', '', 'Individual', ?, ?)`
+          ).run(
+            cid,
+            agencyId,
+            `ST-C${String(cCnt + 1).padStart(3, '0')}`,
+            t.customerName || 'Guest',
+            t.customerMobile || '',
+            t.customerMobile || '',
+            `${t.source || 'Gonda'}, UP`,
+            `Imported from Booking Info (${t.bookedBy || 'Direct / Self'})`,
+            now
+          );
+          cust = { id: cid };
+        }
+
+        let drv = db
+          .prepare('SELECT id FROM drivers WHERE agency_id = ? AND LOWER(full_name) = LOWER(?) LIMIT 1')
+          .get(agencyId, t.driverName || 'Self (Pradeep)') as { id: string } | undefined;
+        if (!drv) {
+          const did = newId('drv');
+          const dCnt = (db.prepare('SELECT COUNT(*) as c FROM drivers WHERE agency_id = ?').get(agencyId) as { c: number }).c;
+          db.prepare(
+            `INSERT INTO drivers (id, agency_id, driver_code, full_name, mobile, email, address, licence_number, licence_expiry, emergency_contact, joining_date, salary_type, monthly_salary, per_trip_rate, daily_allowance, bank_details, status, created_at)
+             VALUES (?, ?, ?, ?, ?, '', 'Gonda, UP', '', '', '', ?, 'Per Trip', 0, 600, 500, '', 'Available', ?)`
+          ).run(
+            did,
+            agencyId,
+            `DRV-${String(101 + dCnt)}`,
+            t.driverName || 'Self (Pradeep)',
+            t.driverMobile || '',
+            now.slice(0, 10),
+            now
+          );
+          drv = { id: did };
+        }
+
+        const vehId = t.vehicleKey === 'i20' ? i20Veh?.id || ertigaVeh?.id || null : ertigaVeh?.id || null;
+        const bkId = newId('bk');
+        const trpId = newId('trp');
+        const paidAmt = Math.max(0, (Number(t.bookingAmount) || 0) - (Number(t.pendingAmount) || 0));
+        const remBal = Math.max(0, Number(t.pendingAmount) || 0);
+
+        db.prepare(
+          `INSERT INTO bookings (
+            id, agency_id, booking_number, customer_id, customer_name, mobile, whatsapp, email,
+            pickup_location, destination, stops_json, journey_start_date, journey_start_time,
+            journey_end_date, journey_end_time, is_return_journey, vehicle_category,
+            assigned_vehicle_id, assigned_driver_id, passengers, estimated_distance_km,
+            estimated_duration_mins, booking_type, pricing_mode, per_km_rate, min_km_per_day,
+            fixed_package_amount, driver_allowance, toll_amount, parking_amount, state_tax_amount,
+            extra_charges, discount_amount, gst_rate, gst_amount, total_amount, advance_amount,
+            paid_amount, remaining_balance, status, special_instructions, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, 4, ?, ?, ?, ?, ?, 250, ?, ?, ?, ?, 0, 0, 0, 0, 0, ?, 0, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          bkId,
+          agencyId,
+          finalBkNum,
+          cust.id,
+          t.customerName || 'Guest',
+          t.customerMobile || '',
+          t.customerMobile || '',
+          t.source || 'Gonda',
+          t.destination || 'Lucknow',
+          t.startDate || now.slice(0, 10),
+          t.startTime || '08:00',
+          t.endDate || t.startDate || now.slice(0, 10),
+          t.endTime || '20:00',
+          t.tripType === 'Round Trip' ? 1 : 0,
+          t.vehicleKey === 'i20' ? 'Hatchback' : 'MUV',
+          vehId,
+          drv.id,
+          Number(t.actualKm || t.estimateKm) || 100,
+          Math.round(((Number(t.actualKm || t.estimateKm) || 100) / 48) * 60),
+          t.tripType === 'One Way' ? 'One Way' : 'Round Trip',
+          t.pricingMode === 'per_km' ? 'per_km' : 'fixed_package',
+          Number(t.perKmRate) || 13,
+          Number(t.bookingAmount) || 0,
+          Number(t.driverCharge) || 0,
+          Number(t.tollCost) || 0,
+          Number(t.otherCost) || 0,
+          Number(t.bookingAmount) || 0,
+          paidAmt,
+          remBal,
+          t.status || 'Completed',
+          `Booked By: ${t.bookedBy || 'Direct / Self'} · Fuel: ${t.fuelRaw || 'CNG'}${t.finalStatusNote ? ` · ${t.finalStatusNote}` : ''}`,
+          now,
+          now
+        );
+
+        const sCoord = resolveLocalHubCoord(t.source || 'Gonda');
+        const dCoord = resolveLocalHubCoord(t.destination || 'Lucknow');
+        db.prepare(
+          `INSERT INTO trips (
+            id, agency_id, trip_number, booking_id, vehicle_id, driver_id, starting_location, destination,
+            stops_json, planned_distance_km, estimated_duration_mins, route_coords_json, departure_at,
+            arrival_at, starting_odometer, closing_odometer, total_km, extra_km, fuel_litres, fuel_cost,
+            toll_cost, parking_cost, driver_allowance, other_expenses, status, notes, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, 0, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          trpId,
+          agencyId,
+          `TRP-${finalBkNum.replace(/^ST-/, '')}`,
+          bkId,
+          vehId,
+          drv.id,
+          t.source || 'Gonda',
+          t.destination || 'Lucknow',
+          Number(t.estimateKm || t.actualKm) || 100,
+          Math.round(((Number(t.actualKm || t.estimateKm) || 100) / 48) * 60),
+          JSON.stringify([sCoord, dCoord]),
+          `${t.startDate}T${t.startTime || '08:00'}:00`,
+          t.status === 'Completed' ? `${t.endDate}T${t.endTime || '20:00'}:00` : null,
+          Number(t.actualKm) || 0,
+          Number(t.actualKm) || 0,
+          Number(t.fuelCost) || 0,
+          Number(t.tollCost) || 0,
+          Number(t.otherCost) || 0,
+          Number(t.driverCharge) || 0,
+          Number(t.brokerCharge) || 0,
+          t.status === 'Completed' ? 'Completed' : 'Started',
+          t.finalStatusNote || '',
+          now,
+          now
+        );
+
+        if (paidAmt > 0) {
+          db.prepare(
+            `INSERT INTO customer_payments (id, agency_id, receipt_number, booking_id, customer_id, payment_date, payment_type, amount, payment_method, reference_no, notes, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'UPI', ?, ?, ?, ?)`
+          ).run(
+            newId('cpay'),
+            agencyId,
+            `RCP-${finalBkNum}-${Date.now().toString().slice(-3)}`,
+            bkId,
+            cust.id,
+            t.endDate || t.startDate || now.slice(0, 10),
+            remBal > 0 ? 'Partial' : 'Final',
+            paidAmt,
+            finalBkNum,
+            `Imported from Booking Info`,
+            req.user!.email,
+            now
+          );
+        }
+
+        const addExp = (cat: string, amt: number, desc: string) => {
+          if (!(amt > 0)) return;
+          db.prepare(
+            `INSERT INTO expenses (id, agency_id, expense_number, expense_date, category, scope, amount, payment_method, booking_id, trip_id, vehicle_id, driver_id, description, receipt_name, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, 'trip', ?, 'Cash', ?, ?, ?, ?, ?, '', ?, ?)`
+          ).run(
+            newId('exp'),
+            agencyId,
+            `EXP-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 900 + 100)}`,
+            t.startDate || now.slice(0, 10),
+            cat,
+            amt,
+            bkId,
+            trpId,
+            vehId,
+            drv.id,
+            desc,
+            req.user!.email,
+            now
+          );
+        };
+        addExp('Fuel', Number(t.fuelCost) || 0, `Fuel · ${t.source} → ${t.destination}`);
+        addExp('Driver Allowance', Number(t.driverCharge) || 0, `Driver charge (${t.driverName}) · ${t.source} → ${t.destination}`);
+        addExp('Toll', Number(t.tollCost) || 0, `Toll · ${t.source} → ${t.destination}`);
+        addExp('Commission', Number(t.brokerCharge) || 0, `Broker (${t.bookedBy}) · ${finalBkNum}`);
+        addExp('Miscellaneous', Number(t.otherCost) || 0, `Other cost · ${t.source} → ${t.destination}`);
+
+        importedBookings++;
+      }
+    }
+
+    db.exec('COMMIT');
+
+    writeAudit(
+      agencyId,
+      req.user!.email,
+      req.user!.role,
+      'THREE_SHEET_WORKBOOK_IMPORTED',
+      'workbook',
+      agencyId,
+      `Mode=${mode} · Booking Info=${importedBookings}, Balance Sheet=${importedBalance}, Advance booking=${importedAdvance}; Ignored=[${ignoredSheets.map((s) => s.name).join(', ')}]`
+    );
+
+    res.json({
+      ok: true,
+      mode,
+      imported: {
+        booking_info: importedBookings,
+        balance_sheet: importedBalance,
+        advance_booking: importedAdvance,
+      },
+      ignored_sheets: ignoredSheets,
+    });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Workbook import failed.' });
+  }
 });
 
 // ---------------------------------------------------------------------------

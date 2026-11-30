@@ -36,7 +36,11 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   driverPayments,
   onRefresh,
 }) => {
-  const [tab, setTab] = useState<'pnl' | 'customer_payments' | 'driver_payments' | 'cashbook'>('pnl');
+  const [tab, setTab] = useState<'pnl' | 'pending_dues' | 'customer_payments' | 'driver_payments' | 'cashbook'>('pnl');
+  const pendingBookings = useMemo(
+    () => bookings.filter((b) => b.remaining_balance > 0 && b.status !== 'Cancelled'),
+    [bookings]
+  );
   const [custModal, setCustModal] = useState(false);
   const [drvModal, setDrvModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -151,11 +155,12 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-x-auto max-w-full">
           {(
             [
               ['pnl', 'Profit & Loss'],
+              ['pending_dues', `Pending Dues (${pendingBookings.length})`],
               ['customer_payments', `Customer Receipts (${customerPayments.length})`],
               ['driver_payments', `Driver Payouts (${driverPayments.length})`],
               ['cashbook', 'Daily Cash Book'],
@@ -165,7 +170,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 ${
                 tab === id
                   ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-400'
@@ -176,15 +181,15 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => {
               setError('');
-              setCustForm((f) => ({ ...f, booking_id: bookings[0]?.id || '' }));
+              setCustForm((f) => ({ ...f, booking_id: pendingBookings[0]?.id || bookings[0]?.id || '' }));
               setCustModal(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" /> Record Customer Payment
           </button>
@@ -195,12 +200,85 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               setDrvForm((f) => ({ ...f, driver_id: drivers[0]?.id || '' }));
               setDrvModal(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" /> Pay Driver
           </button>
         </div>
       </div>
+
+      {/* TAB: Pending Dues & Settlement Watchlist */}
+      {tab === 'pending_dues' && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold">Open Customer &amp; Broker Receivables</h2>
+              <p className="text-xs text-slate-500">
+                Extracted from Samriddhi Travels ledger pending flags &amp; active trips
+              </p>
+            </div>
+            <span className="font-mono tabular-nums text-sm font-bold text-amber-700 dark:text-amber-400">
+              {formatINR(summary.pendingCustomerPayments)}
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {pendingBookings.map((b) => (
+              <div
+                key={b.id}
+                className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-semibold text-slate-900 dark:text-white">
+                    {b.booking_number} · {b.customer_name}
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    {b.pickup_location} → {b.destination} · {formatINDate(b.journey_start_date)}
+                  </p>
+                  {b.special_instructions && (
+                    <p className="text-[11px] text-slate-500 truncate max-w-2xl">
+                      {b.special_instructions}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                  <div className="text-right font-mono tabular-nums">
+                    <p className="font-bold text-amber-700 dark:text-amber-400">
+                      Due {formatINR(b.remaining_balance)}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Total {formatINR(b.total_amount)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      setCustForm({
+                        booking_id: b.id,
+                        payment_date: new Date().toISOString().slice(0, 10),
+                        payment_type: 'Final',
+                        amount: b.remaining_balance,
+                        payment_method: 'UPI',
+                        reference_no: '',
+                        notes: `Settled pending due for ${b.booking_number}`,
+                      });
+                      setCustModal(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold whitespace-nowrap"
+                  >
+                    Settle
+                  </button>
+                </div>
+              </div>
+            ))}
+            {pendingBookings.length === 0 && (
+              <p className="p-8 text-center text-xs text-slate-500">
+                All bookings are 100% cleared with zero pending customer balance.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* TAB 1: Profit & Loss Statement */}
       {tab === 'pnl' && (

@@ -196,7 +196,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     }
   };
 
-  const roles: UserRole[] = ['owner', 'booking_manager', 'accountant', 'fleet_manager', 'driver'];
+  const teamQuickAccess: Array<{ role: UserRole; person: string; email: string }> = [
+    { role: 'owner', person: 'Alok Misra', email: 'alok@samriddhitravels.in' },
+    { role: 'admin', person: 'Pradeep Misra', email: 'pradeep@samriddhitravels.in' },
+    { role: 'booking_manager', person: 'Narsingh', email: 'narsingh@samriddhitravels.in' },
+    { role: 'accountant', person: 'Ankur', email: 'ankur@samriddhitravels.in' },
+    { role: 'fleet_manager', person: 'Suraj Manorama', email: 'suraj@samriddhitravels.in' },
+    { role: 'driver', person: 'Mukesh', email: 'mukesh.driver@samriddhitravels.in' },
+  ];
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
@@ -212,7 +219,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               />
             ) : null}
             <span className="font-display font-bold text-base whitespace-nowrap truncate">
-              {branding?.agency_name || 'OpenRoute TMS'}
+              {branding?.agency_name || 'Samriddhi Travels'}
             </span>
           </div>
 
@@ -234,77 +241,84 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         <section className="lg:col-span-6 space-y-8 pt-2">
           <div className="space-y-3">
             <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-              100% Free & Open-Source Stack · Leaflet + OSM · SQLite / PostgreSQL
+              Samriddhi Travels · Gonda, UP · 100% Free Open-Source Platform
             </p>
             <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
-              Complete Travel Agency & Fleet Operations Platform
+              Fleet Dispatch, Booking Register & Profit Ledger
             </h1>
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
-              Manage bookings, double-booking conflict checks, Leaflet & OpenStreetMap routing, GST
-              quotations & invoices, trip profitability, driver settlements, and offline-ready Driver
-              Mode from a single zero-subscription system.
+              Preloaded with Samriddhi Travels&apos; verified booking history across Gonda, Lucknow,
+              Ayodhya, Prayagraj, Nepalganj, and Kathmandu — complete with Leaflet OpenStreetMap
+              routing, CNG/Petrol cost tracking, partner settlements, and Driver Mode.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-6 border-t border-slate-200 dark:border-slate-800 pt-6">
+          <div className="grid grid-cols-2 gap-5 sm:gap-6 border-t border-slate-200 dark:border-slate-800 pt-6">
             <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Mapping & Routing</p>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Free Routing</p>
               <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Leaflet + OpenStreetMap + OSRM
+                Leaflet + OpenStreetMap
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Zero paid API keys required
+                Gonda, UP &amp; Nepal corridors mapped
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Security & RBAC</p>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Team Access</p>
               <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                6-Digit Email OTP + 6 Roles
+                6 Roles + Email OTP Auth
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                5-min TTL, single-use, 60s cooldown
+                5-min TTL, single-use, server RBAC
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Accounting</p>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Profit &amp; Dues</p>
               <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                INR GST Billing & P&L Ledger
+                Theka, Per-KM &amp; P&amp;L Ledger
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Transactional, zero advance double-count
+                Tracks pending balances &amp; settlements
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Driver Field App</p>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">All Devices</p>
               <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Isolated Driver Mode + Offline Sync
+                Mobile, Tablet &amp; Desktop
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Idempotent queue prevents duplicates
+                Includes offline-ready Driver Mode
               </p>
             </div>
           </div>
 
           {previewEnabled && (
             <div className="border-t border-slate-200 dark:border-slate-800 pt-6 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Instant Workspace Access by Role
+                  Samriddhi Travels Team Accounts
                 </h2>
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Test real RBAC isolation
+                  1-click role sign-in
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {roles.map((role) => (
+                {teamQuickAccess.map((member) => (
                   <button
-                    key={role}
+                    key={member.role}
                     type="button"
                     disabled={loading}
-                    onClick={() => handleRolePreviewLogin(role)}
-                    className="flex items-center justify-between px-3.5 py-2.5 text-left text-sm font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-400 dark:hover:border-slate-600 transition-colors"
+                    onClick={() => handleRolePreviewLogin(member.role)}
+                    className="flex items-center justify-between px-3.5 py-2.5 text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500 dark:hover:border-amber-500/70 transition-colors"
                   >
-                    <span className="truncate">{ROLE_LABELS[role]}</span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                        {member.person}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {ROLE_LABELS[member.role]}
+                      </p>
+                    </div>
                     <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 ml-2" />
                   </button>
                 ))}

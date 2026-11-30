@@ -37,11 +37,22 @@ export const DriverModeView: React.FC<DriverModeViewProps> = ({
   driverPayments,
   onRefresh,
 }) => {
+  const [dutyFilter, setDutyFilter] = useState<'active' | 'all'>('all');
   const [selectedTripId, setSelectedTripId] = useState<string | null>(trips[0]?.id || null);
   const [simulatedOffline, setSimulatedOffline] = useState(false);
   const [offlineQueue, setOfflineQueue] = useState<OfflineSyncItem[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState('');
+
+  const orderedTrips = useMemo(() => {
+    const rank = (s: string) => (s === 'Started' || s === 'In Transit' ? 0 : s === 'Scheduled' ? 1 : 2);
+    const sorted = [...trips].sort((a, b) => rank(a.status) - rank(b.status));
+    if (dutyFilter === 'active') {
+      const active = sorted.filter((t) => t.status !== 'Completed');
+      return active.length > 0 ? active : sorted;
+    }
+    return sorted;
+  }, [trips, dutyFilter]);
 
   const [startOdo, setStartOdo] = useState('');
   const [closeOdo, setCloseOdo] = useState('');
@@ -50,7 +61,7 @@ export const DriverModeView: React.FC<DriverModeViewProps> = ({
   const [expNote, setExpNote] = useState('');
   const [expReceipt, setExpReceipt] = useState('');
 
-  const selectedTrip = trips.find((t) => t.id === selectedTripId) || trips[0] || null;
+  const selectedTrip = orderedTrips.find((t) => t.id === selectedTripId) || orderedTrips[0] || null;
 
   React.useEffect(() => {
     if (selectedTrip) {
@@ -228,28 +239,72 @@ export const DriverModeView: React.FC<DriverModeViewProps> = ({
         </div>
       )}
 
-      {/* Trip Selector Tabs */}
-      <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch gap-2">
-        {trips.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setSelectedTripId(t.id)}
-            className={`px-3.5 py-2.5 rounded-xl border text-left text-xs transition-colors ${
-              selectedTrip?.id === t.id
-                ? 'bg-slate-900 dark:bg-slate-800 text-white border-slate-900 dark:border-amber-500'
-                : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            <p className="font-mono font-semibold">{t.trip_number} · {t.status}</p>
-            <p className="mt-0.5 opacity-80">
-              {t.starting_location} → {t.destination}
-            </p>
-          </button>
-        ))}
-        {trips.length === 0 && (
-          <p className="text-xs text-slate-500 py-4">No trips currently assigned to this driver account.</p>
-        )}
+      {/* Responsive Horizontal Snap Trip Selector */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-slate-600 dark:text-slate-400">
+            Select Duty ({orderedTrips.length} shown)
+          </span>
+          <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setDutyFilter('active')}
+              className={`px-2.5 py-1 text-[11px] font-medium ${
+                dutyFilter === 'active'
+                  ? 'bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              onClick={() => setDutyFilter('all')}
+              className={`px-2.5 py-1 text-[11px] font-medium ${
+                dutyFilter === 'all'
+                  ? 'bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              All ({trips.length})
+            </button>
+          </div>
+        </div>
+        <div className="flex items-stretch gap-2 overflow-x-auto pb-1.5 snap-x">
+          {orderedTrips.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSelectedTripId(t.id)}
+              className={`shrink-0 w-56 snap-start px-3.5 py-2.5 rounded-xl border text-left text-xs transition-colors ${
+                selectedTrip?.id === t.id
+                  ? 'bg-slate-900 dark:bg-slate-800 text-white border-slate-900 dark:border-amber-500'
+                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="font-mono font-semibold">{t.trip_number}</span>
+                <span
+                  className={`text-[10px] font-semibold ${
+                    selectedTrip?.id === t.id
+                      ? 'text-amber-300'
+                      : t.status === 'Completed'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-amber-700 dark:text-amber-400'
+                  }`}
+                >
+                  {t.status}
+                </span>
+              </div>
+              <p className="mt-0.5 opacity-85 truncate">
+                {t.starting_location} → {t.destination}
+              </p>
+            </button>
+          ))}
+          {orderedTrips.length === 0 && (
+            <p className="text-xs text-slate-500 py-4">No trips currently assigned to this driver account.</p>
+          )}
+        </div>
       </div>
 
       {selectedTrip && (
@@ -261,8 +316,8 @@ export const DriverModeView: React.FC<DriverModeViewProps> = ({
                 selectedTrip.route_coordinates?.length >= 2
                   ? selectedTrip.route_coordinates
                   : [
-                      [26.9124, 75.7873],
-                      [24.5854, 73.7125],
+                      [27.1339, 81.9619],
+                      [26.8467, 80.9462],
                     ]
               }
               heightClass="h-60"
@@ -394,7 +449,7 @@ export const DriverModeView: React.FC<DriverModeViewProps> = ({
                   id="de-note"
                   value={expNote}
                   onChange={(e) => setExpNote(e.target.value)}
-                  placeholder="e.g. HPCL Pump NH-48"
+                  placeholder="e.g. Gonda CNG Station / Ayodhya Bypass"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
                 />
               </div>
@@ -454,13 +509,13 @@ export const DriverModeView: React.FC<DriverModeViewProps> = ({
                   {formatINR(totalDriverPayments)}
                 </span>
               </div>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-60 overflow-y-auto">
                 {driverPayments.map((p) => (
-                  <div key={p.id} className="py-2 flex items-center justify-between">
-                    <span>
+                  <div key={p.id} className="py-2 flex items-center justify-between gap-2">
+                    <span className="truncate">
                       {p.payment_type} · {formatINDate(p.payment_date)}
                     </span>
-                    <span className="font-mono font-semibold">{formatINR(p.amount)}</span>
+                    <span className="font-mono font-semibold shrink-0">{formatINR(p.amount)}</span>
                   </div>
                 ))}
                 {driverPayments.length === 0 && (

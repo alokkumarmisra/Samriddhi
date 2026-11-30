@@ -6,6 +6,7 @@ import {
   MapPin,
   Play,
   Route,
+  Search,
 } from 'lucide-react';
 import type { AgencySettings, Driver, Trip, Vehicle } from '../../types/tms';
 import { formatDuration, formatINR, formatIndianMobile } from '../../utils/formatters';
@@ -29,9 +30,10 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
   onRefresh,
 }) => {
   const [selectedTripId, setSelectedTripId] = useState<string | null>(trips[0]?.id || null);
-  const [plannerOrigin, setPlannerOrigin] = useState('Jaipur');
-  const [plannerStops, setPlannerStops] = useState('Ajmer');
-  const [plannerDest, setPlannerDest] = useState('Udaipur');
+  const [tripSearch, setTripSearch] = useState('');
+  const [plannerOrigin, setPlannerOrigin] = useState('Gonda');
+  const [plannerStops, setPlannerStops] = useState('Ayodhya');
+  const [plannerDest, setPlannerDest] = useState('Lucknow');
   const [customRoute, setCustomRoute] = useState<{
     coordinates: [number, number][];
     waypoints: Array<{ lat: number; lng: number; label: string }>;
@@ -47,7 +49,21 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
   const [opLoading, setOpLoading] = useState(false);
   const [opMessage, setOpMessage] = useState('');
 
-  const selectedTrip = trips.find((t) => t.id === selectedTripId) || trips[0] || null;
+  const filteredTrips = useMemo(() => {
+    const q = tripSearch.trim().toLowerCase();
+    if (!q) return trips;
+    return trips.filter(
+      (t) =>
+        t.trip_number.toLowerCase().includes(q) ||
+        t.starting_location.toLowerCase().includes(q) ||
+        t.destination.toLowerCase().includes(q) ||
+        (t.customer_name || '').toLowerCase().includes(q) ||
+        (t.status || '').toLowerCase().includes(q)
+    );
+  }, [trips, tripSearch]);
+
+  const selectedTrip =
+    trips.find((t) => t.id === selectedTripId) || filteredTrips[0] || trips[0] || null;
   const vehicleMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
   const driverMap = useMemo(() => new Map(drivers.map((d) => [d.id, d])), [drivers]);
 
@@ -109,8 +125,8 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
     : selectedTrip?.route_coordinates && selectedTrip.route_coordinates.length >= 2
     ? selectedTrip.route_coordinates
     : [
-        [26.9124, 75.7873],
-        [24.5854, 73.7125],
+        [27.1339, 81.9619],
+        [26.8467, 80.9462],
       ];
 
   const activeWaypoints = customRoute
@@ -149,7 +165,7 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
             id="rt-origin"
             value={plannerOrigin}
             onChange={(e) => setPlannerOrigin(e.target.value)}
-            placeholder="Jaipur"
+            placeholder="Gonda"
             className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
           />
         </div>
@@ -161,7 +177,7 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
             id="rt-stops"
             value={plannerStops}
             onChange={(e) => setPlannerStops(e.target.value)}
-            placeholder="Ajmer, Pushkar"
+            placeholder="Ayodhya, Barabanki"
             className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
           />
         </div>
@@ -173,7 +189,7 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
             id="rt-dest"
             value={plannerDest}
             onChange={(e) => setPlannerDest(e.target.value)}
-            placeholder="Udaipur"
+            placeholder="Lucknow"
             className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
           />
         </div>
@@ -201,11 +217,25 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Trip Queue */}
         <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400">
-            Active & Historical Trips ({trips.length})
+          <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-400">
+              <span>Active & Historical Trips</span>
+              <span className="font-mono tabular-nums">{filteredTrips.length} / {trips.length}</span>
+            </div>
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                aria-label="Search trips"
+                value={tripSearch}
+                onChange={(e) => setTripSearch(e.target.value)}
+                placeholder="Search TRP#, route, customer..."
+                className="w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[540px] overflow-y-auto">
-            {trips.map((t) => {
+          <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[480px] overflow-y-auto">
+            {filteredTrips.map((t) => {
               const veh = t.vehicle_id ? vehicleMap.get(t.vehicle_id) : null;
               const drv = t.driver_id ? driverMap.get(t.driver_id) : null;
               return (
@@ -235,18 +265,18 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
                       {t.status}
                     </span>
                   </div>
-                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100 mt-0.5">
+                  <p className="text-sm font-medium text-slate-900 dark:text-slate-100 mt-0.5 truncate">
                     {t.starting_location} → {t.destination}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
+                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                     {t.customer_name || 'Guest'} · {veh ? veh.registration_number : 'No Vehicle'} · {drv ? drv.full_name : 'No Driver'}
                   </p>
                 </button>
               );
             })}
-            {trips.length === 0 && (
+            {filteredTrips.length === 0 && (
               <p className="p-6 text-center text-xs text-slate-500">
-                No trips yet. Convert a booking from the Bookings screen to dispatch a trip.
+                No matching trips found.
               </p>
             )}
           </div>

@@ -1,7 +1,9 @@
 import type {
+  AdvanceBooking,
   AgencySettings,
   AuditLog,
   AuthUser,
+  BalanceSheetEntry,
   Booking,
   Customer,
   CustomerPayment,
@@ -29,6 +31,8 @@ export interface WorkspacePayload {
   customer_payments: CustomerPayment[];
   driver_payments: DriverPayment[];
   documents: DocumentRecord[];
+  balance_sheet_entries: BalanceSheetEntry[];
+  advance_bookings: AdvanceBooking[];
   users: AuthUser[];
   audit_logs: AuditLog[];
 }
@@ -231,6 +235,53 @@ export const tmsApi = {
 
   createDocument: (payload: { doc_type: 'quotation' | 'invoice'; booking_id: string }) =>
     apiFetch<{ document: DocumentRecord }>('/api/documents', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  createBalanceSheetEntry: (payload: Partial<BalanceSheetEntry>) =>
+    apiFetch<{ entry: BalanceSheetEntry }>('/api/balance-sheet', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteBalanceSheetEntry: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/balance-sheet/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  createAdvanceBooking: (payload: Partial<AdvanceBooking>) =>
+    apiFetch<{ advance_booking: AdvanceBooking }>('/api/advance-bookings', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateAdvanceBookingStatus: (id: string, status: 'Confirmed' | 'Converted' | 'Cancelled') =>
+    apiFetch<{ advance_booking: AdvanceBooking }>(`/api/advance-bookings/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
+  convertAdvanceBooking: (id: string) =>
+    apiFetch<{ ok: boolean; booking_id: string; booking_number?: string; trip_id?: string; alreadyConverted?: boolean }>(
+      `/api/advance-bookings/${encodeURIComponent(id)}/convert`,
+      { method: 'POST' }
+    ),
+
+  deleteAdvanceBooking: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/advance-bookings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  importThreeSheetWorkbook: (payload: {
+    mode: 'merge' | 'replace';
+    bookingInfoRows: unknown[];
+    balanceSheetRows: unknown[];
+    advanceBookingRows: unknown[];
+    ignoredSheets: Array<{ name: string; reason: string }>;
+  }) =>
+    apiFetch<{
+      ok: boolean;
+      mode: string;
+      imported: { booking_info: number; balance_sheet: number; advance_booking: number };
+      ignored_sheets: Array<{ name: string; reason: string }>;
+    }>('/api/workbook/import', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

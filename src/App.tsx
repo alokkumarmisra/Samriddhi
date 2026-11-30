@@ -15,6 +15,9 @@ import { AuthScreen } from './components/auth/AuthScreen';
 import { AppShell } from './components/layout/AppShell';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { BookingsView } from './components/bookings/BookingsView';
+import { AdvanceBookingsView } from './components/bookings/AdvanceBookingsView';
+import { BalanceSheetView } from './components/accounts/BalanceSheetView';
+import { ExcelWorkbookImportModal } from './components/workbook/ExcelWorkbookImportModal';
 import { CustomersView } from './components/customers/CustomersView';
 import { VehiclesView } from './components/fleet/VehiclesView';
 import { DriversView } from './components/fleet/DriversView';
@@ -38,6 +41,7 @@ export default function App() {
   const [prefillCustomer, setPrefillCustomer] = useState<Customer | null>(null);
   const [autoOpenCustomer, setAutoOpenCustomer] = useState(false);
   const [autoOpenExpense, setAutoOpenExpense] = useState(false);
+  const [excelImportOpen, setExcelImportOpen] = useState(false);
   const [activeDocument, setActiveDocument] = useState<{
     booking: Booking;
     type: 'quotation' | 'invoice';
@@ -206,6 +210,7 @@ export default function App() {
       onToggleDark={() => setDarkMode((d) => !d)}
       notifications={notifications}
       onQuickNewBooking={() => handleQuickAction('booking')}
+      onOpenExcelImport={() => setExcelImportOpen(true)}
       onLogout={handleLogout}
     >
       {effectiveSection === 'dashboard' && (
@@ -235,6 +240,23 @@ export default function App() {
           onRefresh={loadWorkspace}
           onOpenDocument={(booking, type) => setActiveDocument({ booking, type })}
           onConvertedToTrip={() => setActiveSection('trips')}
+        />
+      )}
+
+      {effectiveSection === 'advance_bookings' && (
+        <AdvanceBookingsView
+          advanceBookings={workspace.advance_bookings || []}
+          onRefresh={loadWorkspace}
+          onOpenExcelImport={() => setExcelImportOpen(true)}
+          onConvertedToBooking={() => setActiveSection('bookings')}
+        />
+      )}
+
+      {effectiveSection === 'balance_sheet' && (
+        <BalanceSheetView
+          entries={workspace.balance_sheet_entries || []}
+          onRefresh={loadWorkspace}
+          onOpenExcelImport={() => setExcelImportOpen(true)}
         />
       )}
 
@@ -358,6 +380,15 @@ export default function App() {
           driver={workspace.drivers.find((d) => d.id === activeDocument.booking.assigned_driver_id)}
           onClose={() => setActiveDocument(null)}
           onSaved={loadWorkspace}
+        />
+      )}
+      {excelImportOpen && (
+        <ExcelWorkbookImportModal
+          bookings={workspace.bookings}
+          balanceSheetEntries={workspace.balance_sheet_entries || []}
+          advanceBookings={workspace.advance_bookings || []}
+          onClose={() => setExcelImportOpen(false)}
+          onImported={loadWorkspace}
         />
       )}
     </AppShell>

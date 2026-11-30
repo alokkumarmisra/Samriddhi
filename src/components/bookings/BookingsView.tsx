@@ -86,6 +86,11 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [monthFilter, setMonthFilter] = useState<string>('All');
+  const [channelFilter, setChannelFilter] = useState<string>('All');
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 20;
   const [modalOpen, setModalOpen] = useState(Boolean(autoOpenModal));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -101,7 +106,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
     mobile: prefillCustomer?.mobile || '',
     whatsapp: prefillCustomer?.whatsapp || '',
     email: prefillCustomer?.email || '',
-    pickup_location: '',
+    pickup_location: 'Gonda',
     destination: '',
     stopsText: '',
     journey_start_date: today,
@@ -109,24 +114,24 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
     journey_end_date: today,
     journey_end_time: '20:00',
     is_return_journey: true,
-    vehicle_category: 'Innova',
+    vehicle_category: 'MUV',
     assigned_vehicle_id: '',
     assigned_driver_id: '',
-    passengers: 4,
-    estimated_distance_km: 300,
-    estimated_duration_mins: 340,
-    booking_type: 'Outstation' as BookingCategory,
+    passengers: 5,
+    estimated_distance_km: 240,
+    estimated_duration_mins: 300,
+    booking_type: 'Round Trip' as BookingCategory,
     pricing_mode: 'per_km' as PricingMode,
-    per_km_rate: 19,
+    per_km_rate: 13,
     min_km_per_day: agency.default_min_km_per_day || 250,
     fixed_package_amount: 0,
-    driver_allowance: 400,
+    driver_allowance: 600,
     toll_amount: 0,
     parking_amount: 0,
     state_tax_amount: 0,
     extra_charges: 0,
     discount_amount: 0,
-    gst_rate: agency.default_gst_rate ?? 5,
+    gst_rate: agency.default_gst_rate ?? 0,
     advance_amount: 0,
     status: 'Confirmed' as BookingStatus,
     special_instructions: '',
@@ -148,7 +153,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
       mobile: cust?.mobile || '',
       whatsapp: cust?.whatsapp || cust?.mobile || '',
       email: cust?.email || '',
-      pickup_location: '',
+      pickup_location: 'Gonda',
       destination: '',
       stopsText: '',
       journey_start_date: today,
@@ -156,24 +161,24 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
       journey_end_date: today,
       journey_end_time: '20:00',
       is_return_journey: true,
-      vehicle_category: 'Innova',
+      vehicle_category: 'MUV',
       assigned_vehicle_id: '',
       assigned_driver_id: '',
-      passengers: 4,
-      estimated_distance_km: 300,
-      estimated_duration_mins: 340,
-      booking_type: 'Outstation',
+      passengers: 5,
+      estimated_distance_km: 240,
+      estimated_duration_mins: 300,
+      booking_type: 'Round Trip',
       pricing_mode: 'per_km',
-      per_km_rate: 19,
+      per_km_rate: 13,
       min_km_per_day: agency.default_min_km_per_day || 250,
       fixed_package_amount: 0,
-      driver_allowance: 400,
+      driver_allowance: 600,
       toll_amount: 0,
       parking_amount: 0,
       state_tax_amount: 0,
       extra_charges: 0,
       discount_amount: 0,
-      gst_rate: agency.default_gst_rate ?? 5,
+      gst_rate: agency.default_gst_rate ?? 0,
       advance_amount: 0,
       status: 'Confirmed',
       special_instructions: '',
@@ -365,60 +370,137 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
     }
   };
 
+  const extractChannel = (notes: string) => {
+    const m = (notes || '').match(/Booked By:\s*([^·]+)/i);
+    return m ? m[1].trim() : 'Direct / Self';
+  };
+
+  const monthOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of bookings) {
+      if (b.journey_start_date) set.add(b.journey_start_date.slice(0, 7));
+    }
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [bookings]);
+
+  const channelOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of bookings) {
+      const ch = extractChannel(b.special_instructions);
+      counts.set(ch, (counts.get(ch) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([ch]) => ch);
+  }, [bookings]);
+
   const filteredBookings = useMemo(() => {
     const q = search.trim().toLowerCase();
     return bookings.filter((b) => {
       if (statusFilter !== 'All' && b.status !== statusFilter) return false;
+      if (monthFilter !== 'All' && !b.journey_start_date.startsWith(monthFilter)) return false;
+      if (channelFilter !== 'All' && extractChannel(b.special_instructions) !== channelFilter) return false;
+      if (pendingOnly && b.remaining_balance <= 0) return false;
       if (!q) return true;
       return (
         b.booking_number.toLowerCase().includes(q) ||
         b.customer_name.toLowerCase().includes(q) ||
         b.pickup_location.toLowerCase().includes(q) ||
         b.destination.toLowerCase().includes(q) ||
-        b.mobile.includes(q)
+        b.mobile.includes(q) ||
+        (b.special_instructions || '').toLowerCase().includes(q)
       );
     });
-  }, [bookings, search, statusFilter]);
+  }, [bookings, search, statusFilter, monthFilter, channelFilter, pendingOnly]);
+
+  React.useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, monthFilter, channelFilter, pendingOnly]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredBookings.length / PAGE_SIZE));
+  const pagedBookings = useMemo(
+    () => filteredBookings.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [filteredBookings, page]
+  );
 
   const vehicleMap = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
   const driverMap = useMemo(() => new Map(drivers.map((d) => [d.id, d])), [drivers]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* Header Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search booking ID, customer, mobile, route..."
-            aria-label="Search bookings"
-            className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <select
-            aria-label="Filter bookings by status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
-          >
-            <option value="All">All Statuses ({bookings.length})</option>
-            {BOOKING_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={() => openCreateModal(null)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 whitespace-nowrap"
-          >
-            <Plus className="w-3.5 h-3.5" /> Create Booking
-          </button>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search booking ID, customer, route, channel..."
+              aria-label="Search bookings"
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filter bookings by month"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            >
+              <option value="All">All Months</option>
+              {monthOptions.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter bookings by channel"
+              value={channelFilter}
+              onChange={(e) => setChannelFilter(e.target.value)}
+              className="px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            >
+              <option value="All">All Channels</option>
+              {channelOptions.map((ch) => (
+                <option key={ch} value={ch}>
+                  {ch}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter bookings by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+            >
+              <option value="All">All Statuses ({bookings.length})</option>
+              {BOOKING_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setPendingOnly((p) => !p)}
+              className={`px-2.5 py-2 text-xs font-medium rounded-lg border whitespace-nowrap ${
+                pendingOnly
+                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              Pending Dues Only
+            </button>
+            <button
+              type="button"
+              onClick={() => openCreateModal(null)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" /> Create Booking
+            </button>
+          </div>
         </div>
       </div>
 
@@ -431,8 +513,110 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
         </div>
       )}
 
-      {/* Bookings Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      {/* Mobile Responsive Booking Cards */}
+      <div className="md:hidden space-y-3">
+        {pagedBookings.map((b) => {
+          const veh = b.assigned_vehicle_id ? vehicleMap.get(b.assigned_vehicle_id) : null;
+          const drv = b.assigned_driver_id ? driverMap.get(b.assigned_driver_id) : null;
+          const channel = extractChannel(b.special_instructions);
+          const waText = `*${agency.agency_name} — Booking ${b.booking_number}*\nCustomer: ${b.customer_name}\nRoute: ${b.pickup_location} to ${b.destination}\nDates: ${formatINDate(b.journey_start_date)} ${b.journey_start_time} to ${formatINDate(b.journey_end_date)}\nVehicle: ${veh ? `${veh.vehicle_name} (${veh.registration_number})` : b.vehicle_category}\nDriver: ${drv ? drv.full_name : 'To be assigned'}\nTotal: ${formatINR(b.total_amount)} | Balance: ${formatINR(b.remaining_balance)}`;
+          return (
+            <div
+              key={b.id}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3 text-xs"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-mono font-semibold text-slate-900 dark:text-white">
+                    {b.booking_number} · {channel}
+                  </p>
+                  <p className="font-semibold text-sm text-slate-900 dark:text-white truncate mt-0.5">
+                    {b.customer_name}
+                  </p>
+                </div>
+                <div className="text-right font-mono tabular-nums shrink-0">
+                  <p className="font-bold text-sm text-slate-900 dark:text-white">
+                    {formatINR(b.total_amount)}
+                  </p>
+                  <p className={b.remaining_balance > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}>
+                    {b.remaining_balance > 0 ? `Due ${formatINR(b.remaining_balance)}` : 'Paid'}
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-1 text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-2.5">
+                <p className="font-medium text-slate-900 dark:text-white">
+                  {b.pickup_location} → {b.destination}
+                </p>
+                <p className="font-mono tabular-nums text-slate-500">
+                  {formatINDate(b.journey_start_date)} · {b.booking_type} · {b.estimated_distance_km} km
+                </p>
+                <p className="text-slate-500">
+                  {veh ? veh.vehicle_name : b.vehicle_category} · Driver: {drv ? drv.full_name : 'Pending'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <select
+                  aria-label={`Change status for ${b.booking_number}`}
+                  value={b.status}
+                  onChange={(e) => handleStatusChange(b, e.target.value as BookingStatus)}
+                  className="px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                >
+                  {BOOKING_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(b)}
+                    className="px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 font-medium"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleConvertToTrip(b)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 font-medium"
+                  >
+                    <Navigation className="w-3 h-3" /> Trip
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenDocument(
+                        b,
+                        b.status === 'Enquiry' || b.status === 'Quotation Sent' ? 'quotation' : 'invoice'
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 font-medium"
+                  >
+                    <FileText className="w-3 h-3" /> PDF
+                  </button>
+                  <a
+                    href={buildWhatsAppShareUrl(b.whatsapp || b.mobile, waText)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Share ${b.booking_number} via WhatsApp`}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 text-emerald-700 dark:text-emerald-400"
+                  >
+                    <MessageCircle className="w-3 h-3" />
+                  </a>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        {pagedBookings.length === 0 && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs text-slate-500">
+            No bookings match your current filter.
+          </div>
+        )}
+      </div>
+
+      {/* Desktop Bookings Table */}
+      <div className="hidden md:block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
@@ -446,21 +630,22 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredBookings.map((b) => {
+              {pagedBookings.map((b) => {
                 const veh = b.assigned_vehicle_id ? vehicleMap.get(b.assigned_vehicle_id) : null;
                 const drv = b.assigned_driver_id ? driverMap.get(b.assigned_driver_id) : null;
+                const channel = extractChannel(b.special_instructions);
                 const waText = `*${agency.agency_name} — Booking ${b.booking_number}*\nCustomer: ${b.customer_name}\nRoute: ${b.pickup_location} to ${b.destination}\nDates: ${formatINDate(b.journey_start_date)} ${b.journey_start_time} to ${formatINDate(b.journey_end_date)}\nVehicle: ${veh ? `${veh.vehicle_name} (${veh.registration_number})` : b.vehicle_category}\nDriver: ${drv ? `${drv.full_name} (${drv.mobile})` : 'To be assigned'}\nTotal: ${formatINR(b.total_amount)} | Balance: ${formatINR(b.remaining_balance)}`;
 
                 return (
                   <tr key={b.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 align-top">
                     <td className="px-4 py-3">
                       <p className="font-mono font-semibold text-slate-900 dark:text-white">
-                        {b.booking_number}
+                        {b.booking_number} <span className="font-sans font-normal text-slate-500">· {channel}</span>
                       </p>
                       <p className="font-medium text-slate-800 dark:text-slate-200 mt-0.5">
                         {b.customer_name}
                       </p>
-                      <p className="text-slate-500 font-mono">{formatIndianMobile(b.mobile)}</p>
+                      {b.mobile && <p className="text-slate-500 font-mono">{formatIndianMobile(b.mobile)}</p>}
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-900 dark:text-slate-100">
@@ -475,7 +660,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                     </td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-800 dark:text-slate-200">
-                        {veh ? `${veh.vehicle_name} (${veh.registration_number})` : `${b.vehicle_category} (Unassigned)`}
+                        {veh ? `${veh.vehicle_name}` : `${b.vehicle_category} (Unassigned)`}
                       </p>
                       <p className="text-slate-500 mt-0.5">
                         Driver: {drv ? drv.full_name : 'Pending'}
@@ -547,10 +732,10 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                   </tr>
                 );
               })}
-              {filteredBookings.length === 0 && (
+              {pagedBookings.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
-                    No bookings found. Click "Create Booking" to add one.
+                    No bookings found. Click &quot;Create Booking&quot; to add one.
                   </td>
                 </tr>
               )}
@@ -558,6 +743,37 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Pagination Bar */}
+      {filteredBookings.length > PAGE_SIZE && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <span className="font-mono tabular-nums">
+            Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filteredBookings.length)} of{' '}
+            {filteredBookings.length} bookings
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span className="font-mono tabular-nums">
+              Page {page} / {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Create / Edit Booking Modal */}
       {modalOpen && (

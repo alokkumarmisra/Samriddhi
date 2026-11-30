@@ -203,6 +203,50 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const expiryAlerts = notifications.filter((n) => n.category === 'expiry');
 
+  // Samriddhi Travels Optimization Analytics: Channels, Top Routes & Pending Receivables
+  const channelSeries = useMemo(() => {
+    const map = new Map<string, { channel: string; trips: number; revenue: number }>();
+    for (const b of filteredBookings) {
+      if (b.status === 'Cancelled') continue;
+      const match = (b.special_instructions || '').match(/Booked By:\s*([^·]+)/i);
+      const channel = match ? match[1].trim() : 'Direct / Self';
+      const cur = map.get(channel) || { channel, trips: 0, revenue: 0 };
+      cur.trips += 1;
+      cur.revenue += Number(b.total_amount) || 0;
+      map.set(channel, cur);
+    }
+    return Array.from(map.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 6);
+  }, [filteredBookings]);
+
+  const topRoutes = useMemo(() => {
+    const map = new Map<string, { route: string; trips: number; revenue: number; km: number }>();
+    for (const b of filteredBookings) {
+      if (b.status === 'Cancelled') continue;
+      const route = `${b.pickup_location} → ${b.destination}`;
+      const cur = map.get(route) || { route, trips: 0, revenue: 0, km: 0 };
+      cur.trips += 1;
+      cur.revenue += Number(b.total_amount) || 0;
+      cur.km += Number(b.estimated_distance_km) || 0;
+      map.set(route, cur);
+    }
+    return Array.from(map.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 6);
+  }, [filteredBookings]);
+
+  const pendingCollections = useMemo(
+    () =>
+      filteredBookings
+        .filter((b) => b.remaining_balance > 0 && b.status !== 'Cancelled')
+        .sort((a, b) => b.remaining_balance - a.remaining_balance)
+        .slice(0, 6),
+    [filteredBookings]
+  );
+
+  const maxChannelRev = channelSeries[0]?.revenue || 1;
+
   return (
     <div className="space-y-6">
       {/* Filter & Quick Actions Toolbar */}
@@ -443,7 +487,124 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* Bottom Activity Grid: Recent Bookings + Expiring Documents & Pending Balances */}
+      {/* Optimization Intelligence Row: Booking Channels + Top Routes + Pending Dues */}
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-6">
+        <div className="xl:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Booking Channels (Booked By)
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Revenue share by broker &amp; direct source
+              </p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            {channelSeries.map((c) => {
+              const pct = Math.max(8, Math.round((c.revenue / maxChannelRev) * 100));
+              return (
+                <div key={c.channel} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                      {c.channel}
+                    </span>
+                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                      {c.trips} trips · <strong className="text-slate-900 dark:text-white">{formatINR(c.revenue)}</strong>
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-amber-500 dark:bg-amber-400"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="xl:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Top Corridors by Revenue
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Highest-earning routes from Gonda hub
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('trips')}
+              className="text-xs font-medium text-slate-600 dark:text-amber-400 hover:underline whitespace-nowrap"
+            >
+              Route Map
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {topRoutes.map((r) => (
+              <div key={r.route} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                <div className="min-w-0">
+                  <p className="font-medium text-slate-900 dark:text-white truncate">{r.route}</p>
+                  <p className="text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                    {r.trips} trip(s) · avg {formatINR(Math.round(r.revenue / r.trips))}
+                  </p>
+                </div>
+                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                  {formatINR(r.revenue)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="md:col-span-2 xl:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Pending Collections Watchlist
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Bookings flagged with open receivables
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('accounts')}
+              className="text-xs font-medium text-amber-700 dark:text-amber-400 hover:underline whitespace-nowrap"
+            >
+              Settle Dues
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {pendingCollections.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">
+                All bookings in this period are fully settled.
+              </p>
+            ) : (
+              pendingCollections.map((b) => (
+                <div key={b.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-900 dark:text-white truncate">
+                      {b.customer_name} · <span className="font-mono text-slate-500">{b.booking_number}</span>
+                    </p>
+                    <p className="text-slate-500 dark:text-slate-400 truncate">
+                      {b.pickup_location} → {b.destination} · {formatINDate(b.journey_start_date)}
+                    </p>
+                  </div>
+                  <span className="font-mono tabular-nums font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+                    {formatINR(b.remaining_balance)}
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Bottom Activity Grid: Recent Bookings + Expiring Documents */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
@@ -453,10 +614,40 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               onClick={() => onNavigate('bookings')}
               className="text-xs font-medium text-slate-600 dark:text-amber-400 hover:underline"
             >
-              View All
+              View All ({filteredBookings.length})
             </button>
           </div>
-          <div className="overflow-x-auto">
+
+          {/* Mobile Stacked Cards */}
+          <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {filteredBookings.slice(0, 6).map((b) => (
+              <div key={b.id} className="p-4 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 dark:text-white truncate">
+                    {b.customer_name}
+                  </span>
+                  <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-white">
+                    {formatINR(b.total_amount)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
+                  <span className="truncate">
+                    {b.pickup_location} → {b.destination}
+                  </span>
+                  <span className="font-mono shrink-0">{formatINDate(b.journey_start_date)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="font-mono text-[11px] text-slate-500">{b.booking_number}</span>
+                  <span className={b.remaining_balance > 0 ? 'text-amber-700 dark:text-amber-400 font-medium' : 'text-emerald-700 dark:text-emerald-400 font-medium'}>
+                    {b.remaining_balance > 0 ? `Due ${formatINR(b.remaining_balance)}` : b.status}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Tablet/Desktop Table */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
                 <tr>

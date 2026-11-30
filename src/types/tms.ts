@@ -9,6 +9,8 @@ export type UserRole =
 export type NavSection =
   | 'dashboard'
   | 'bookings'
+  | 'advance_bookings'
+  | 'balance_sheet'
   | 'customers'
   | 'vehicles'
   | 'drivers'
@@ -329,6 +331,57 @@ export interface DocumentRecord {
   created_at: string;
 }
 
+export type BalanceSheetCategory =
+  | 'Asset'
+  | 'Liability'
+  | 'Partner Settlement'
+  | 'Income'
+  | 'Expense'
+  | 'Capital'
+  | 'Maintenance';
+
+export interface BalanceSheetEntry {
+  id: string;
+  agency_id: string;
+  entry_date: string;
+  month_label: string;
+  account_head: string;
+  category: BalanceSheetCategory;
+  description: string;
+  credit_amount: number;
+  debit_amount: number;
+  running_balance: number;
+  status: 'Settled' | 'Pending';
+  source_sheet: string;
+  created_at: string;
+}
+
+export interface AdvanceBooking {
+  id: string;
+  agency_id: string;
+  advance_ref: string;
+  booking_date: string;
+  travel_date: string;
+  return_date: string;
+  customer_name: string;
+  customer_mobile: string;
+  booked_by: string;
+  source_location: string;
+  destination: string;
+  vehicle_preference: string;
+  trip_type: 'One Way' | 'Round Trip';
+  estimated_km: number;
+  estimated_fare: number;
+  advance_amount: number;
+  balance_amount: number;
+  payment_mode: PaymentMethod;
+  received_by: string;
+  status: 'Confirmed' | 'Converted' | 'Cancelled';
+  notes: string;
+  converted_booking_id?: string | null;
+  created_at: string;
+}
+
 export interface AuditLog {
   id: string;
   agency_id: string;
@@ -383,6 +436,8 @@ export const ROLE_NAV_ACCESS: Record<UserRole, NavSection[]> = {
   owner: [
     'dashboard',
     'bookings',
+    'advance_bookings',
+    'balance_sheet',
     'customers',
     'vehicles',
     'drivers',
@@ -396,6 +451,8 @@ export const ROLE_NAV_ACCESS: Record<UserRole, NavSection[]> = {
   admin: [
     'dashboard',
     'bookings',
+    'advance_bookings',
+    'balance_sheet',
     'customers',
     'vehicles',
     'drivers',
@@ -405,8 +462,8 @@ export const ROLE_NAV_ACCESS: Record<UserRole, NavSection[]> = {
     'reports',
     'settings',
   ],
-  booking_manager: ['dashboard', 'bookings', 'customers', 'trips', 'reports'],
-  accountant: ['dashboard', 'expenses', 'accounts', 'reports'],
+  booking_manager: ['dashboard', 'bookings', 'advance_bookings', 'customers', 'trips', 'reports'],
+  accountant: ['dashboard', 'balance_sheet', 'expenses', 'accounts', 'reports'],
   fleet_manager: ['dashboard', 'vehicles', 'drivers', 'trips', 'expenses', 'reports'],
   driver: ['driver_mode'],
 };
