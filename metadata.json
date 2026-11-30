@@ -1,0 +1,6 @@
+{
+  "name": "OpenRoute TMS — Travel Agency Management System",
+  "description": "Open-source Travel Agency Management System for fleet, bookings, drivers, Leaflet routes, GST billing, expenses, accounts, and Driver Mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
