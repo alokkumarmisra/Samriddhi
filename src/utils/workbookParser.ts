@@ -13,7 +13,7 @@ import {
   parseSamriddhiCsv,
   type ParsedSamriddhiDataset,
   type ParsedSamriddhiTrip,
-} from './samriddhiCsvParser';
+} from './samriddhiCsvParser.ts';
 
 export type WorkbookSheetType = 'booking_info' | 'balance_sheet' | 'advance_booking' | 'ignored';
 
