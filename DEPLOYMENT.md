@@ -16,7 +16,7 @@ Follow this quick guide to deploy Samriddhi Travels across your preferred modern
 2. In [Render Dashboard](https://dashboard.render.com), create a new **Web Service** connected to your repository.
 3. Configure settings:
    - **Build Command**: `npm install && npm run build`
-   - **Start Command**: `node server.ts` (or `npx tsx server.ts`)
+   - **Start Command**: `tsx server.ts`
 4. Add the following **Environment Variables** in Render:
    - `DATABASE_URL` = `postgres://...` (your Neon Postgres connection string)
    - `NODE_ENV` = `production`
@@ -34,4 +34,9 @@ Follow this quick guide to deploy Samriddhi Travels across your preferred modern
    - **Build output directory**: `dist`
 3. Add the following **Environment Variable** in Cloudflare Pages:
    - `VITE_API_BASE_URL` = `https://your-render-backend-name.onrender.com` (Your Render API URL)
-4. Save and deploy!
+4. **Important Note on Wrangler Deploy / Preview**:
+   - If deploying via Cloudflare Wrangler CLI instead of dashboard Git integration, use:
+     ```sh
+     npx wrangler pages deploy dist
+     ```
+     Do **not** use `npx wrangler preview` or `npx wrangler deploy` (which expect a Workers script entry point rather than a static Vite build).

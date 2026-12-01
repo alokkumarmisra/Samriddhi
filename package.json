@@ -8,6 +8,7 @@
     "start": "tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
+    "deploy": "wrangler pages deploy dist",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "tsx --test src/utils/calculations.test.ts src/utils/samriddhiCsvParser.test.ts src/utils/workbookParser.test.ts"
