@@ -92,6 +92,10 @@ sudo nginx -t
 sudo systemctl daemon-reload
 sudo systemctl enable --now samriddhi
 sudo systemctl reload nginx
+
+# Permit only the service restart used by the deployment workflow:
+sudo install -o root -g root -m 0440 deploy/sudoers/samriddhi-deploy /etc/sudoers.d/samriddhi-deploy
+sudo visudo -cf /etc/sudoers.d/samriddhi-deploy
 ~~~
 
 Check:
