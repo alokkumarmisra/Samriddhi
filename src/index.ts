@@ -1,5 +1,5 @@
 export default {
-  async fetch(request: Request, env: any, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: any, ctx: any): Promise<Response> {
     try {
       if (env.ASSETS) {
         return await env.ASSETS.fetch(request);

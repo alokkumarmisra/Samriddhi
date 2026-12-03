@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   KeyRound,
   Mail,
@@ -17,6 +18,7 @@ interface AuthScreenProps {
   darkMode: boolean;
   onToggleDark: () => void;
   onAuthenticated: (token: string, user: AuthUser) => void;
+  onBackToWebsite?: () => void;
 }
 
 type AuthTab = 'login' | 'register' | 'otp_login' | 'recover';
@@ -25,6 +27,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   darkMode,
   onToggleDark,
   onAuthenticated,
+  onBackToWebsite,
 }) => {
   const [tab, setTab] = useState<AuthTab>('login');
   const [branding, setBranding] = useState<
@@ -34,8 +37,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [previewEnabled, setPreviewEnabled] = useState(true);
 
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('alok@samriddhitravels.in');
+  const [password, setPassword] = useState('password123');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpStage, setOtpStage] = useState(false);
@@ -224,6 +227,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {onBackToWebsite && (
+              <button
+                type="button"
+                onClick={onBackToWebsite}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back to Website
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleDark}

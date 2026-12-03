@@ -84,6 +84,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const handleRoleChange = async (userId: string, newRole: UserRole) => {
+    try {
+      await tmsApi.updateUserRole(userId, newRole);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update user role.');
+    }
+  };
+
   const handleBackupDownload = async () => {
     try {
       const data = await tmsApi.downloadBackup();
@@ -394,7 +403,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       <p className="font-semibold text-slate-900 dark:text-white">{u.full_name}</p>
                       <p className="text-slate-500">{u.email}</p>
                     </td>
-                    <td className="px-4 py-3">{ROLE_LABELS[u.role]}</td>
+                    <td className="px-4 py-3">
+                      {currentUser.role === 'owner' ? (
+                        <select
+                          value={u.role}
+                          onChange={(e) => handleRoleChange(u.id, e.target.value as UserRole)}
+                          className="px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-medium text-slate-900 dark:text-white"
+                        >
+                          {Object.entries(ROLE_LABELS).map(([rKey, rLabel]) => (
+                            <option key={rKey} value={rKey}>
+                              {rLabel}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span>{ROLE_LABELS[u.role]}</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3">{u.email_verified ? 'Verified' : 'Pending OTP'}</td>
                     <td className="px-4 py-3">
                       <span className={u.is_active ? 'text-emerald-700 dark:text-emerald-400 font-medium' : 'text-red-600 font-medium'}>

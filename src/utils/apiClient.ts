@@ -88,6 +88,23 @@ export const tmsApi = {
       previewLoginEnabled: boolean;
     }>('/api/public/branding'),
 
+  submitPublicEnquiry: (payload: {
+    full_name: string;
+    mobile: string;
+    email?: string;
+    package_title?: string;
+    destination: string;
+    pickup_location?: string;
+    travel_date?: string;
+    return_date?: string;
+    travelers: number;
+    notes?: string;
+  }) =>
+    apiFetch<{ ok: boolean; reference: string; message: string }>('/api/public/enquiry', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   getDevInbox: (email?: string) =>
     apiFetch<{ messages: DevEmailMessage[]; mode: string }>(
       `/api/auth/dev-inbox${email ? `?email=${encodeURIComponent(email)}` : ''}`
@@ -155,6 +172,12 @@ export const tmsApi = {
     apiFetch<{ ok: boolean }>(`/api/users/${encodeURIComponent(userId)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ is_active }),
+    }),
+
+  updateUserRole: (userId: string, role: UserRole) =>
+    apiFetch<{ ok: boolean }>(`/api/users/${encodeURIComponent(userId)}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
     }),
 
   downloadBackup: () => apiFetch<Record<string, unknown>>('/api/admin/backup'),

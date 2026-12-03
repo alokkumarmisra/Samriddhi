@@ -7,6 +7,7 @@ import {
   Car,
   CreditCard,
   FileSpreadsheet,
+  Globe,
   LayoutDashboard,
   LogOut,
   Map,
@@ -35,6 +36,7 @@ interface AppShellProps {
   notifications: NotificationItem[];
   onQuickNewBooking?: () => void;
   onOpenExcelImport?: () => void;
+  onBackToWebsite?: () => void;
   onLogout: () => void;
   children: React.ReactNode;
 }
@@ -65,6 +67,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   notifications,
   onQuickNewBooking,
   onOpenExcelImport,
+  onBackToWebsite,
   onLogout,
   children,
 }) => {
@@ -230,6 +233,25 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 relative">
+            {onBackToWebsite && (
+              <button
+                type="button"
+                onClick={onBackToWebsite}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Globe className="w-3.5 h-3.5 text-amber-600" />
+                <span>Website</span>
+              </button>
+            )}
+            {onQuickNewBooking && (
+              <button
+                type="button"
+                onClick={onQuickNewBooking}
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-colors whitespace-nowrap shrink-0 uppercase tracking-wide"
+              >
+                <span>BOOK NOW</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setNotifOpen((o) => !o)}

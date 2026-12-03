@@ -13,6 +13,7 @@ import { getExpiryStatus } from './utils/calculations';
 import { formatINDate, formatINR } from './utils/formatters';
 import { AuthScreen } from './components/auth/AuthScreen';
 import { AppShell } from './components/layout/AppShell';
+import { SamriddhiWebsite } from './components/website/SamriddhiWebsite';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { BookingsView } from './components/bookings/BookingsView';
 import { AdvanceBookingsView } from './components/bookings/AdvanceBookingsView';
@@ -30,6 +31,13 @@ import { SettingsView } from './components/settings/SettingsView';
 import { DocumentModal } from './components/documents/DocumentModal';
 
 export default function App() {
+  const [appMode, setAppMode] = useState<'website' | 'app'>(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('autostart') || window.location.pathname.startsWith('/app')) {
+      return 'app';
+    }
+    return 'website';
+  });
   const [darkMode, setDarkMode] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [workspace, setWorkspace] = useState<WorkspacePayload | null>(null);
@@ -48,8 +56,35 @@ export default function App() {
   } | null>(null);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
-  }, [darkMode]);
+    document.documentElement.classList.toggle('dark', appMode === 'app' && darkMode);
+  }, [darkMode, appMode]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('autostart') || window.location.pathname.startsWith('/app')) {
+        setAppMode('app');
+      } else {
+        setAppMode('website');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openBookingApp = useCallback(() => {
+    setAppMode('app');
+    if (!window.location.pathname.startsWith('/app')) {
+      window.history.pushState({}, '', '/app');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const backToWebsite = useCallback(() => {
+    setAppMode('website');
+    window.history.pushState({}, '', '/');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   const loadWorkspace = useCallback(async () => {
     setLoadingWorkspace(true);
@@ -159,12 +194,17 @@ export default function App() {
     return list;
   }, [workspace]);
 
+  if (appMode === 'website') {
+    return <SamriddhiWebsite onOpenBookingApp={openBookingApp} />;
+  }
+
   if (!user) {
     return (
       <AuthScreen
         darkMode={darkMode}
         onToggleDark={() => setDarkMode((d) => !d)}
         onAuthenticated={handleAuthenticated}
+        onBackToWebsite={backToWebsite}
       />
     );
   }
@@ -211,6 +251,7 @@ export default function App() {
       notifications={notifications}
       onQuickNewBooking={() => handleQuickAction('booking')}
       onOpenExcelImport={() => setExcelImportOpen(true)}
+      onBackToWebsite={backToWebsite}
       onLogout={handleLogout}
     >
       {effectiveSection === 'dashboard' && (
