@@ -1,0 +1,3 @@
+# Install as /etc/sudoers.d/samriddhi-deploy (mode 0440).
+# This allows the deployment account to restart only the Samriddhi service.
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart samriddhi
