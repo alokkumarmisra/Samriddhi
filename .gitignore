@@ -4,5 +4,20 @@ dist/
 coverage/
 .DS_Store
 *.log
+
+# Environment files and secrets
 .env*
 !.env.example
+
+# Local databases, journals, and backups
+data/*.sqlite
+data/*.sqlite-*
+data/*.db
+data/*.db-*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+
+# Private source spreadsheets and imported booking registers
+public/assets/aistudio/Samriddhi_Travels_Booking_Details_*
