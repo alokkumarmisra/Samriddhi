@@ -597,8 +597,46 @@ function resolveLocalHubCoord(place: string): [number, number] {
   return [27.1339, 81.9619]; // Default to Gonda hub
 }
 
-// Initial agency and owner bootstrap is handled by src/db/seed.ts.
-// Production never imports customer, driver, booking, or financial demo records.
+// Legacy CSV-based demo workspace seeding removed; safe bootstrap runs above.
+
+
+
+// Ensure existing phone records include +91 96827 98249 before +91 97183 83506
+try {
+  db.prepare(
+    `UPDATE agency_settings
+     SET contact_number = '+91 96827 98249 / +91 97183 83506',
+         whatsapp_number = '+91 96827 98249 / +91 97183 83506'
+     WHERE REPLACE(REPLACE(contact_number, ' ', ''), '+91', '') IN ('9839902483', '9718383506')`
+  ).run();
+  db.prepare(
+    `UPDATE drivers
+     SET emergency_contact = '9682798249 / 9718383506'
+     WHERE emergency_contact IN ('9839902483', '9718383506')`
+  ).run();
+
+  const existingWebConfigs = db
+    .prepare('SELECT id, site_meta_json FROM website_config')
+    .all() as Array<{ id: string; site_meta_json: string }>;
+  for (const cfg of existingWebConfigs) {
+    try {
+      const meta = JSON.parse(cfg.site_meta_json) as Record<string, unknown>;
+      const rawPhone = typeof meta.contactPhone === 'string' ? meta.contactPhone : '';
+      const digitsOnly = rawPhone.replace(/\D/g, '');
+      if (!digitsOnly.includes('9682798249') && (digitsOnly.includes('9718383506') || !rawPhone.trim())) {
+        meta.contactPhone = '+91 96827 98249 / +91 97183 83506';
+        db.prepare('UPDATE website_config SET site_meta_json = ? WHERE id = ?').run(
+          JSON.stringify(meta),
+          cfg.id
+        );
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
+} catch {
+  // Ignore migration error if table missing
+}
 
 function getWebsiteConfigForAgency(agencyId: string): WebsiteConfig {
   const row = db
