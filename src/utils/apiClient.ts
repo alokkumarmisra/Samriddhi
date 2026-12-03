@@ -18,6 +18,7 @@ import type {
   Vehicle,
   VehicleMaintenance,
 } from '../types/tms';
+import type { WebsiteConfig } from './websiteCatalog';
 
 export interface WorkspacePayload {
   settings: AgencySettings;
@@ -87,6 +88,15 @@ export const tmsApi = {
       smtpConfigured: boolean;
       previewLoginEnabled: boolean;
     }>('/api/public/branding'),
+
+  getPublicWebsiteConfig: () =>
+    apiFetch<{ config: WebsiteConfig }>('/api/public/website-config'),
+
+  updateWebsiteConfig: (config: WebsiteConfig) =>
+    apiFetch<{ config: WebsiteConfig }>('/api/website-config', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    }),
 
   submitPublicEnquiry: (payload: {
     full_name: string;

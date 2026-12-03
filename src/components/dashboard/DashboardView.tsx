@@ -55,13 +55,13 @@ type DateFilterKey =
   | 'custom';
 
 const STATUS_COLORS: Record<string, string> = {
-  Completed: '#16a34a',
-  Ongoing: '#d97706',
-  Confirmed: '#0284c7',
-  'Driver Assigned': '#2563eb',
-  'Vehicle Assigned': '#4f46e5',
+  Completed: '#0F4C5C',
+  Ongoing: '#D95D14',
+  Confirmed: '#0B3948',
+  'Driver Assigned': '#1D6B7E',
+  'Vehicle Assigned': '#E07A16',
   'Quotation Sent': '#64748b',
-  Enquiry: '#94a3b8',
+  Enquiry: '#F59E0B',
   Cancelled: '#dc2626',
 };
 
@@ -252,7 +252,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Filter & Quick Actions Toolbar */}
       <div className="flex flex-col gap-3">
         <div className="flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-3">
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-lg border border-slate-200 dark:border-slate-800 overflow-x-auto max-w-full w-fit">
+          <div className="flex items-center gap-1 bg-[var(--st-sand)] dark:bg-slate-900 p-1 rounded-lg border border-amber-900/15 dark:border-slate-800 overflow-x-auto max-w-full w-fit">
             {(
               [
                 ['all', 'All Time'],
@@ -271,8 +271,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 onClick={() => setDateFilter(key)}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   dateFilter === key
-                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-slate-800 text-[var(--st-primary)] font-semibold dark:text-white shadow-sm'
+                    : 'text-[var(--st-secondary)]/80 dark:text-slate-400 hover:text-[var(--st-primary)] dark:hover:text-white'
                 }`}
               >
                 {label}
@@ -440,9 +440,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   }}
                 />
                 <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
-                <Bar dataKey="Revenue" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={34} />
-                <Bar dataKey="Expenses" fill="#d97706" radius={[4, 4, 0, 0]} maxBarSize={34} />
-                <Bar dataKey="Profit" fill="#16a34a" radius={[4, 4, 0, 0]} maxBarSize={34} />
+                <Bar dataKey="Revenue" fill="#0B3948" radius={[4, 4, 0, 0]} maxBarSize={34} />
+                <Bar dataKey="Expenses" fill="#D95D14" radius={[4, 4, 0, 0]} maxBarSize={34} />
+                <Bar dataKey="Profit" fill="#15803D" radius={[4, 4, 0, 0]} maxBarSize={34} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -513,9 +513,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       {c.trips} trips · <strong className="text-slate-900 dark:text-white">{formatINR(c.revenue)}</strong>
                     </span>
                   </div>
-                  <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-[var(--st-sand)] dark:bg-slate-800 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-amber-500 dark:bg-amber-400"
+                      className="h-full rounded-full bg-[var(--st-primary)] dark:bg-amber-400"
                       style={{ width: `${pct}%` }}
                     />
                   </div>

@@ -13,6 +13,7 @@ import {
 import type { AgencySettings, AuthUser, DevEmailMessage, UserRole } from '../../types/tms';
 import { ROLE_LABELS } from '../../types/tms';
 import { tmsApi } from '../../utils/apiClient';
+import { MandalaWatermark } from '../website/MandalaWatermark';
 
 interface AuthScreenProps {
   darkMode: boolean;
@@ -209,21 +210,28 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
-      <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+    <div className="samriddhi-tms-app min-h-screen bg-[var(--st-canvas)] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col relative overflow-x-hidden">
+      <MandalaWatermark className="hidden lg:block fixed -left-28 bottom-0 w-96 h-96 text-amber-700/10 pointer-events-none select-none" />
+
+      <header className="sticky top-0 z-30 border-b border-amber-900/10 dark:border-slate-800 bg-[var(--st-canvas)]/95 dark:bg-slate-900/95 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             {branding?.logo_url ? (
               <img
                 src={branding.logo_url}
                 alt={branding.agency_name}
                 referrerPolicy="no-referrer"
-                className="w-8 h-8 rounded-md object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                className="w-9 h-9 rounded-lg object-cover border border-amber-700/25 dark:border-slate-700 shrink-0"
               />
             ) : null}
-            <span className="font-display font-bold text-base whitespace-nowrap truncate">
-              {branding?.agency_name || 'Samriddhi Travels'}
-            </span>
+            <div className="leading-tight min-w-0">
+              <span className="block font-serif-display font-bold text-lg sm:text-xl text-[var(--st-secondary)] dark:text-white whitespace-nowrap truncate">
+                {branding?.agency_name || 'Samriddhi Travels'}
+              </span>
+              <span className="hidden sm:block text-[11px] font-medium text-amber-800/80 dark:text-amber-400 tracking-wide">
+                samriddhitravels.in · Booking &amp; Fleet Desk
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -231,7 +239,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               <button
                 type="button"
                 onClick={onBackToWebsite}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 dark:border-slate-700 text-[var(--st-teal-mid)] dark:text-slate-200 hover:bg-[var(--st-teal-mid)]/5 dark:hover:bg-slate-800 transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back to Website
@@ -241,7 +249,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               type="button"
               onClick={onToggleDark}
               aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="p-2 rounded-lg border border-amber-900/15 dark:border-slate-800 text-[var(--st-secondary)] dark:text-slate-300 hover:bg-[var(--st-sand)] dark:hover:bg-slate-800 transition-colors"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -249,66 +257,69 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-        {/* Left: Product Overview & Open-Source Role Launchers */}
-        <section className="lg:col-span-6 space-y-8 pt-2">
+      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        {/* Left: Samriddhi Travels Overview & Role Launchers */}
+        <section className="lg:col-span-6 space-y-8 pt-1">
           <div className="space-y-3">
-            <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
-              Samriddhi Travels · Gonda, UP · 100% Free Open-Source Platform
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--st-primary)] dark:text-amber-400">
+              Samriddhi Travels · Gonda, UP · samriddhitravels.in
             </p>
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
-              Fleet Dispatch, Booking Register & Profit Ledger
+            <h1 className="font-serif-display text-3xl sm:text-4xl font-bold tracking-tight text-[var(--st-secondary)] dark:text-white leading-tight">
+              Booking Register, Fleet Dispatch &amp; Profit Ledger
             </h1>
             <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed max-w-xl">
-              Preloaded with Samriddhi Travels&apos; verified booking history across Gonda, Lucknow,
-              Ayodhya, Prayagraj, Nepalganj, and Kathmandu — complete with Leaflet OpenStreetMap
-              routing, CNG/Petrol cost tracking, partner settlements, and Driver Mode.
+              Manage domestic India family tours, website enquiries, and verified journeys across
+              Gonda, Lucknow, Ayodhya, Prayagraj, Haridwar, and Nepal — complete with live route
+              mapping, expense tracking, and Driver Mode.
+            </p>
+            <p className="text-xs font-semibold text-[var(--st-teal-mid)] dark:text-amber-300 tabular-nums">
+              Booking Helpline: {branding?.contact_number || '+91 96827 98249 / +91 97183 83506'}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-5 sm:gap-6 border-t border-slate-200 dark:border-slate-800 pt-6">
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Free Routing</p>
-              <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Leaflet + OpenStreetMap
+          <div className="grid grid-cols-2 gap-4 sm:gap-5 border-t border-amber-900/10 dark:border-slate-800 pt-6">
+            <div className="bg-[var(--st-sand)]/75 dark:bg-slate-900 rounded-xl p-4 border border-amber-900/10 dark:border-slate-800">
+              <p className="text-xs font-semibold text-[var(--st-primary)] dark:text-amber-400">Live Routing</p>
+              <p className="mt-1 text-sm font-bold text-[var(--st-secondary)] dark:text-slate-100">
+                OpenStreetMap Corridors
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Gonda, UP &amp; Nepal corridors mapped
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                UP, Uttarakhand &amp; Nepal mapped
               </p>
             </div>
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Team Access</p>
-              <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <div className="bg-[var(--st-sand)]/75 dark:bg-slate-900 rounded-xl p-4 border border-amber-900/10 dark:border-slate-800">
+              <p className="text-xs font-semibold text-[var(--st-primary)] dark:text-amber-400">Team Access</p>
+              <p className="mt-1 text-sm font-bold text-[var(--st-secondary)] dark:text-slate-100">
                 6 Roles + Email OTP Auth
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                 5-min TTL, single-use, server RBAC
               </p>
             </div>
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Profit &amp; Dues</p>
-              <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <div className="bg-[var(--st-sand)]/75 dark:bg-slate-900 rounded-xl p-4 border border-amber-900/10 dark:border-slate-800">
+              <p className="text-xs font-semibold text-[var(--st-primary)] dark:text-amber-400">Profit &amp; Dues</p>
+              <p className="mt-1 text-sm font-bold text-[var(--st-secondary)] dark:text-slate-100">
                 Theka, Per-KM &amp; P&amp;L Ledger
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                 Tracks pending balances &amp; settlements
               </p>
             </div>
-            <div>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">All Devices</p>
-              <p className="mt-1 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <div className="bg-[var(--st-sand)]/75 dark:bg-slate-900 rounded-xl p-4 border border-amber-900/10 dark:border-slate-800">
+              <p className="text-xs font-semibold text-[var(--st-primary)] dark:text-amber-400">All Devices</p>
+              <p className="mt-1 text-sm font-bold text-[var(--st-secondary)] dark:text-slate-100">
                 Mobile, Tablet &amp; Desktop
               </p>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
                 Includes offline-ready Driver Mode
               </p>
             </div>
           </div>
 
           {previewEnabled && (
-            <div className="border-t border-slate-200 dark:border-slate-800 pt-6 space-y-3">
+            <div className="border-t border-amber-900/10 dark:border-slate-800 pt-6 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                <h2 className="font-serif-display text-lg font-bold text-[var(--st-secondary)] dark:text-slate-100">
                   Samriddhi Travels Team Accounts
                 </h2>
                 <span className="text-xs text-slate-500 dark:text-slate-400">
@@ -322,17 +333,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     type="button"
                     disabled={loading}
                     onClick={() => handleRolePreviewLogin(member.role)}
-                    className="flex items-center justify-between px-3.5 py-2.5 text-left rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-amber-500 dark:hover:border-amber-500/70 transition-colors"
+                    className="flex items-center justify-between px-3.5 py-2.5 text-left rounded-xl border border-amber-900/15 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-[var(--st-primary)] dark:hover:border-amber-500/70 shadow-xs transition-colors"
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      <p className="text-sm font-semibold text-[var(--st-secondary)] dark:text-white truncate">
                         {member.person}
                       </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-[11px] text-[var(--st-teal-mid)] dark:text-slate-400 truncate">
                         {ROLE_LABELS[member.role]}
                       </p>
                     </div>
-                    <ArrowRight className="w-4 h-4 text-slate-400 shrink-0 ml-2" />
+                    <ArrowRight className="w-4 h-4 text-[var(--st-primary)] shrink-0 ml-2" />
                   </button>
                 ))}
               </div>
@@ -342,8 +353,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
         {/* Right: Real Authentication + 6-Digit Email OTP Card */}
         <section className="lg:col-span-6 space-y-4">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg mb-6 overflow-x-auto">
+          <div className="bg-white dark:bg-slate-900 border border-amber-900/15 dark:border-slate-800 rounded-2xl shadow-md overflow-hidden">
+            <div className="bg-[var(--st-secondary)] text-white px-6 sm:px-8 py-4 flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                  Samriddhi Travels · Portal Access
+                </p>
+                <h2 className="font-serif-display text-xl font-bold text-white">
+                  Sign In to Booking &amp; Fleet App
+                </h2>
+              </div>
+            </div>
+            <div className="p-6 sm:p-8">
+            <div className="flex items-center gap-1 p-1 bg-[var(--st-sand)] dark:bg-slate-800/80 rounded-lg mb-6 overflow-x-auto">
               {(
                 [
                   ['login', 'Password Login'],
@@ -358,8 +380,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   onClick={() => resetFormState(id)}
                   className={`flex-1 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
                     tab === id
-                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-white dark:bg-slate-900 text-[var(--st-primary)] dark:text-white font-semibold shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-[var(--st-secondary)] dark:hover:text-white'
                   }`}
                 >
                   {label}
@@ -685,9 +707,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </form>
             )}
 
-            <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <div className="mt-6 pt-4 border-t border-amber-900/10 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
               <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--st-teal-mid)]" />
                 {smtpConfigured ? 'SMTP Live Delivery Enabled' : 'Free Local SMTP Preview Mode'}
               </span>
               {!smtpConfigured && (
@@ -697,12 +719,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     refreshDevInbox();
                     setShowInbox((s) => !s);
                   }}
-                  className="text-slate-800 dark:text-amber-400 font-medium hover:underline flex items-center gap-1"
+                  className="text-[var(--st-primary)] dark:text-amber-400 font-medium hover:underline flex items-center gap-1"
                 >
                   <Mail className="w-3.5 h-3.5" />
                   {showInbox ? 'Hide Preview Inbox' : 'Open Local OTP Inbox'}
                 </button>
               )}
+            </div>
             </div>
           </div>
 

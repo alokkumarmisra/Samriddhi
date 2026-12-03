@@ -4,6 +4,8 @@ import type { AgencySettings, AuditLog, AuthUser, Driver, UserRole } from '../..
 import { ROLE_LABELS } from '../../types/tms';
 import { formatINDateTime } from '../../utils/formatters';
 import { tmsApi } from '../../utils/apiClient';
+import type { WebsiteConfig } from '../../utils/websiteCatalog';
+import { WebsiteAdminPanel } from '../admin/WebsiteAdminPanel';
 
 interface SettingsViewProps {
   currentUser: AuthUser;
@@ -12,6 +14,9 @@ interface SettingsViewProps {
   drivers: Driver[];
   auditLogs: AuditLog[];
   onRefresh: () => Promise<void>;
+  websiteConfig?: WebsiteConfig;
+  onWebsiteConfigSaved?: (next: WebsiteConfig) => void;
+  onOpenPublicWebsite?: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -21,8 +26,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   drivers,
   auditLogs,
   onRefresh,
+  websiteConfig,
+  onWebsiteConfigSaved,
+  onOpenPublicWebsite,
 }) => {
-  const [tab, setTab] = useState<'branding' | 'users' | 'audit' | 'stack'>('branding');
+  const [tab, setTab] = useState<'branding' | 'website' | 'users' | 'audit' | 'stack'>('branding');
   const [form, setForm] = useState<AgencySettings>(settings);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -118,6 +126,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {(
             [
               ['branding', 'Agency Profile & Branding'],
+              ...(websiteConfig && onWebsiteConfigSaved
+                ? ([['website', 'Website & Theme Admin']] as const)
+                : []),
               ['users', `Staff & RBAC (${users.length})`],
               ['audit', `Security Audit Logs (${auditLogs.length})`],
               ['stack', 'Open-Source Stack & Backup'],
@@ -340,6 +351,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
         </form>
+      )}
+
+      {tab === 'website' && websiteConfig && onWebsiteConfigSaved && (
+        <WebsiteAdminPanel
+          config={websiteConfig}
+          onConfigSaved={onWebsiteConfigSaved}
+          onRefreshWorkspace={onRefresh}
+          onOpenPublicWebsite={onOpenPublicWebsite}
+        />
       )}
 
       {/* TAB 2: Staff & Driver Invitations + RBAC */}

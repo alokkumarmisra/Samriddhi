@@ -2,6 +2,18 @@
 @custom-variant dark (&:where(.dark, .dark *));
 @import "leaflet/dist/leaflet.css";
 
+:root {
+  --st-primary: #D95D14;
+  --st-primary-hover: #B84A0C;
+  --st-primary-light: #EA6A1F;
+  --st-secondary: #0B3948;
+  --st-teal-mid: #0F4C5C;
+  --st-sidebar: #082F3C;
+  --st-sidebar-deep: #06242E;
+  --st-canvas: #FFFBF5;
+  --st-sand: #F6EFE4;
+}
+
 @theme {
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-serif: "Playfair Display", Georgia, serif;
@@ -13,6 +25,7 @@
   body {
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--st-canvas);
   }
 
   h1, h2, h3, h4 {
@@ -49,6 +62,43 @@
   .animate-fade-up {
     animation: none;
   }
+}
+
+/* Unified Samriddhi Travels dynamic palette across Booking & Fleet Operations */
+html:not(.dark) .samriddhi-tms-app {
+  background-color: var(--st-canvas);
+  color: #1E293B;
+}
+
+html:not(.dark) .samriddhi-tms-app .bg-slate-50 {
+  background-color: var(--st-canvas);
+}
+
+html:not(.dark) .samriddhi-tms-app .bg-slate-100 {
+  background-color: var(--st-sand);
+}
+
+html:not(.dark) .samriddhi-tms-app .border-slate-200,
+html:not(.dark) .samriddhi-tms-app .border-slate-300 {
+  border-color: rgba(120, 53, 15, 0.14);
+}
+
+html:not(.dark) .samriddhi-tms-app thead {
+  background-color: var(--st-sand);
+  color: var(--st-secondary);
+}
+
+html:not(.dark) .samriddhi-tms-app button.bg-slate-900 {
+  background-color: var(--st-primary);
+  color: #FFFFFF;
+}
+
+html:not(.dark) .samriddhi-tms-app button.bg-slate-900:hover {
+  background-color: var(--st-primary-hover);
+}
+
+html:not(.dark) .samriddhi-tms-app :is(h2, h3):not(.text-white) {
+  color: var(--st-secondary);
 }
 
 /* Leaflet map container visual refinement */

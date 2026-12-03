@@ -485,10 +485,10 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
             <button
               type="button"
               onClick={() => setPendingOnly((p) => !p)}
-              className={`px-2.5 py-2 text-xs font-medium rounded-lg border whitespace-nowrap ${
+              className={`px-2.5 py-2 text-xs font-medium rounded-lg border whitespace-nowrap transition-colors ${
                 pendingOnly
-                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                  ? 'border-[var(--st-primary)] bg-amber-50 dark:bg-amber-950/40 text-[var(--st-primary-hover)] dark:text-amber-300'
+                  : 'border-amber-900/15 dark:border-slate-800 bg-white dark:bg-slate-900 text-[var(--st-secondary)] dark:text-slate-300'
               }`}
             >
               Pending Dues Only
@@ -496,7 +496,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
             <button
               type="button"
               onClick={() => openCreateModal(null)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] dark:bg-amber-500 text-white dark:text-slate-950 whitespace-nowrap transition-colors"
             >
               <Plus className="w-3.5 h-3.5" /> Create Booking
             </button>

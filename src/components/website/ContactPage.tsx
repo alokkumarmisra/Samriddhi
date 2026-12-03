@@ -1,18 +1,26 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Clock, Globe, Mail, MapPin, Phone, Send } from 'lucide-react';
 import { tmsApi } from '../../utils/apiClient';
-import { TOUR_PACKAGES, validateEnquiryInput } from '../../utils/websiteCatalog';
+import {
+  parsePhoneEntries,
+  validateEnquiryInput,
+  type WebsiteConfig,
+} from '../../utils/websiteCatalog';
 import { MandalaWatermark } from './MandalaWatermark';
 
 interface ContactPageProps {
+  websiteConfig: WebsiteConfig;
   onBookNow: () => void;
 }
 
-export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
+export const ContactPage: React.FC<ContactPageProps> = ({ websiteConfig, onBookNow }) => {
+  const { siteMeta, packages } = websiteConfig;
+  const phoneEntries = parsePhoneEntries(siteMeta.contactPhone);
+
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
-  const [destination, setDestination] = useState('Char Dham Yatra');
+  const [destination, setDestination] = useState(packages[0]?.title || 'Char Dham Yatra');
   const [pickupLocation, setPickupLocation] = useState('Gonda / Lucknow');
   const [travelDate, setTravelDate] = useState(() => {
     const d = new Date();
@@ -71,9 +79,9 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
   };
 
   return (
-    <div className="bg-[#FFFBF5] text-slate-900">
+    <div className="bg-[var(--st-canvas)] text-slate-900">
       {/* Header Banner */}
-      <section className="relative overflow-hidden bg-[#0B3948] text-white">
+      <section className="relative overflow-hidden bg-[var(--st-secondary)] text-white">
         <MandalaWatermark className="absolute -right-24 -top-20 w-80 h-80 text-amber-200/15 pointer-events-none select-none" />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 space-y-4">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
@@ -94,55 +102,62 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-white rounded-2xl border border-amber-900/10 p-6 sm:p-8 space-y-6 shadow-sm">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#D95D14]">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--st-primary)]">
                 Direct Travel Desk
               </p>
-              <h2 className="font-serif-display text-2xl font-bold text-[#0B3948] mt-1">
+              <h2 className="font-serif-display text-2xl font-bold text-[var(--st-secondary)] mt-1">
                 Samriddhi Travels Office
               </h2>
             </div>
 
             <div className="space-y-4 text-sm text-slate-700">
               <div className="flex items-start gap-3">
-                <MapPin className="w-5 h-5 text-[#D95D14] shrink-0 mt-0.5" />
+                <MapPin className="w-5 h-5 text-[var(--st-primary)] shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold text-[#0B3948]">Head Office</p>
-                  <p className="text-slate-600">Shivala / Awas Vikas, Gonda, Uttar Pradesh 271001</p>
+                  <p className="font-semibold text-[var(--st-secondary)]">Head Office</p>
+                  <p className="text-slate-600">{siteMeta.officeAddress}</p>
                 </div>
               </div>
 
               <div className="flex items-start gap-3">
-                <Phone className="w-5 h-5 text-[#0F4C5C] shrink-0 mt-0.5" />
+                <Phone className="w-5 h-5 text-[var(--st-teal-mid)] shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold text-[#0B3948]">Phone &amp; WhatsApp</p>
-                  <a href="tel:+919839902483" className="text-slate-700 hover:text-[#D95D14] tabular-nums font-medium">
-                    +91 98399 02483
+                  <p className="font-semibold text-[var(--st-secondary)]">Phone &amp; WhatsApp</p>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums font-medium">
+                    {phoneEntries.map((entry, idx) => (
+                      <React.Fragment key={`${entry.telHref}-${idx}`}>
+                        {idx > 0 && <span aria-hidden="true" className="text-slate-400">/</span>}
+                        <a href={entry.telHref} className="text-slate-700 hover:text-[var(--st-primary)]">
+                          {entry.display}
+                        </a>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3">
+                <Mail className="w-5 h-5 text-[var(--st-teal-mid)] shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-semibold text-[var(--st-secondary)]">Booking Email</p>
+                  <a href={`mailto:${siteMeta.contactEmail}`} className="text-slate-700 hover:text-[var(--st-primary)] font-medium">
+                    {siteMeta.contactEmail}
                   </a>
                 </div>
               </div>
 
               <div className="flex items-start gap-3">
-                <Mail className="w-5 h-5 text-[#0F4C5C] shrink-0 mt-0.5" />
+                <Globe className="w-5 h-5 text-[var(--st-teal-mid)] shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold text-[#0B3948]">Booking Email</p>
-                  <a href="mailto:bookings@samriddhitravels.in" className="text-slate-700 hover:text-[#D95D14] font-medium">
-                    bookings@samriddhitravels.in
-                  </a>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <Globe className="w-5 h-5 text-[#0F4C5C] shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-[#0B3948]">Website</p>
+                  <p className="font-semibold text-[var(--st-secondary)]">Website</p>
                   <p className="text-slate-600">samriddhitravels.in</p>
                 </div>
               </div>
 
               <div className="flex items-start gap-3">
-                <Clock className="w-5 h-5 text-[#D95D14] shrink-0 mt-0.5" />
+                <Clock className="w-5 h-5 text-[var(--st-primary)] shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold text-[#0B3948]">Desk Hours</p>
+                  <p className="font-semibold text-[var(--st-secondary)]">Desk Hours</p>
                   <p className="text-slate-600">Daily 7:00 AM – 10:00 PM · 24/7 Active Trip Support</p>
                 </div>
               </div>
@@ -155,7 +170,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
               <button
                 type="button"
                 onClick={onBookNow}
-                className="w-full py-2.5 px-4 text-xs font-bold uppercase tracking-wider rounded-lg bg-[#082F3C] hover:bg-[#0B3948] text-white transition-colors"
+                className="w-full py-2.5 px-4 text-xs font-bold uppercase tracking-wider rounded-lg bg-[var(--st-sidebar)] hover:bg-[var(--st-secondary)] text-white transition-colors"
               >
                 BOOK NOW! · Launch Samriddhi Fleet App
               </button>
@@ -167,10 +182,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
         <div className="lg:col-span-7">
           <div className="bg-white rounded-2xl border border-amber-900/10 p-6 sm:p-8 shadow-sm">
             <div className="space-y-1 mb-6">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#D95D14]">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--st-primary)]">
                 Free Customized Quote
               </p>
-              <h2 className="font-serif-display text-2xl sm:text-3xl font-bold text-[#0B3948]">
+              <h2 className="font-serif-display text-2xl sm:text-3xl font-bold text-[var(--st-secondary)]">
                 Send a Tour or Vehicle Enquiry
               </h2>
             </div>
@@ -206,7 +221,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Suresh Pandey"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                   {errors.full_name && <p className="text-[11px] text-red-600 mt-1">{errors.full_name}</p>}
                 </div>
@@ -221,8 +236,8 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
                     required
                     value={mobile}
                     onChange={(e) => setMobile(e.target.value)}
-                    placeholder="+91 98399 02483"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    placeholder={siteMeta.contactPhone}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                   {errors.mobile && <p className="text-[11px] text-red-600 mt-1">{errors.mobile}</p>}
                 </div>
@@ -239,7 +254,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="family@email.com"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                   {errors.email && <p className="text-[11px] text-red-600 mt-1">{errors.email}</p>}
                 </div>
@@ -252,9 +267,9 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
                     id="contact-pkg"
                     value={destination}
                     onChange={(e) => setDestination(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   >
-                    {TOUR_PACKAGES.map((pkg) => (
+                    {packages.map((pkg) => (
                       <option key={pkg.id} value={pkg.title}>
                         {pkg.title} ({pkg.durationLabel})
                       </option>
@@ -278,7 +293,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
                     value={pickupLocation}
                     onChange={(e) => setPickupLocation(e.target.value)}
                     placeholder="Gonda / Lucknow"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                 </div>
                 <div>
@@ -290,7 +305,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
                     type="date"
                     value={travelDate}
                     onChange={(e) => setTravelDate(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                 </div>
                 <div>
@@ -304,7 +319,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
                     max={50}
                     value={travelers}
                     onChange={(e) => setTravelers(Number(e.target.value) || 1)}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                   {errors.travelers && <p className="text-[11px] text-red-600 mt-1">{errors.travelers}</p>}
                 </div>
@@ -320,14 +335,14 @@ export const ContactPage: React.FC<ContactPageProps> = ({ onBookNow }) => {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Share vehicle preference (Ertiga, Innova, Tempo Traveller), senior citizen pacing, or hotel expectations..."
-                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-semibold rounded-lg bg-[#D95D14] hover:bg-[#B84A0C] text-white disabled:opacity-50 transition-colors"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-semibold rounded-lg bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-white disabled:opacity-50 transition-colors"
               >
                 <Send className="w-4 h-4" />
                 {submitting ? 'Sending Enquiry...' : 'Submit Tour Enquiry'}

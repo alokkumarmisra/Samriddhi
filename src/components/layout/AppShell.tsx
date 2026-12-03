@@ -13,6 +13,7 @@ import {
   Map,
   Menu,
   Moon,
+  Palette,
   Plus,
   Receipt,
   Scale,
@@ -54,6 +55,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentTyp
   { id: 'accounts', label: 'Accounts', icon: CreditCard },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
   { id: 'driver_mode', label: 'Driver Mode', icon: Smartphone },
+  { id: 'website_admin', label: 'Website & Theme', icon: Palette },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -87,21 +89,26 @@ export const AppShell: React.FC<AppShellProps> = ({
   const mobileBottomNav = visibleNav.slice(0, 5);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 z-30 no-print">
-        <div className="h-16 px-5 flex items-center gap-3 border-b border-slate-200 dark:border-slate-800">
+    <div className="samriddhi-tms-app min-h-screen bg-[var(--st-canvas)] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
+      {/* Desktop Sidebar (Dynamic deep sidebar matching samriddhitravels.in footer & banners) */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-teal-900/80 dark:border-slate-800 bg-[var(--st-sidebar)] dark:bg-slate-900 text-teal-100 z-30 no-print">
+        <div className="h-16 px-5 flex items-center gap-3 border-b border-teal-800/70 dark:border-slate-800">
           {settings.logo_url ? (
             <img
               src={settings.logo_url}
               alt={settings.agency_name}
               referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-md object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+              className="w-8 h-8 rounded-md object-cover border border-amber-300/30 shrink-0"
             />
           ) : null}
-          <span className="font-display font-bold text-sm text-slate-900 dark:text-white truncate">
-            {settings.agency_name}
-          </span>
+          <div className="min-w-0 leading-tight">
+            <span className="block font-serif-display font-bold text-base text-white truncate">
+              {settings.agency_name}
+            </span>
+            <span className="block text-[10px] font-medium text-amber-300 truncate">
+              samriddhitravels.in
+            </span>
+          </div>
         </div>
 
         <nav aria-label="Main navigation" className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
@@ -116,8 +123,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                 aria-current={active ? 'page' : undefined}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-slate-900 text-white dark:bg-slate-800 dark:text-amber-400'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-100'
+                    ? 'bg-[var(--st-primary)] text-white shadow-sm dark:bg-slate-800 dark:text-amber-400'
+                    : 'text-teal-100/80 dark:text-slate-400 hover:bg-white/10 dark:hover:bg-slate-800/60 hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -127,19 +134,19 @@ export const AppShell: React.FC<AppShellProps> = ({
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+        <div className="p-4 border-t border-teal-800/70 dark:border-slate-800 space-y-3 bg-[var(--st-sidebar-deep)] dark:bg-slate-900">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+            <p className="text-xs font-semibold text-white truncate">
               {user.full_name}
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <p className="text-[11px] text-amber-300/90 dark:text-slate-400 truncate">
               {ROLE_LABELS[user.role]}
             </p>
           </div>
           <button
             type="button"
             onClick={onLogout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-lg border border-teal-700/70 dark:border-slate-700 text-teal-100 dark:text-slate-300 hover:bg-white/10 dark:hover:bg-slate-800 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -155,14 +162,14 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-72 max-w-[82vw] bg-white dark:bg-slate-900 h-full flex flex-col border-r border-slate-200 dark:border-slate-800 z-10">
-            <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
-              <span className="font-display font-bold text-sm truncate">{settings.agency_name}</span>
+          <aside className="relative w-72 max-w-[82vw] bg-[var(--st-sidebar)] dark:bg-slate-900 text-teal-100 h-full flex flex-col border-r border-teal-900 dark:border-slate-800 z-10">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-teal-800/70 dark:border-slate-800">
+              <span className="font-serif-display font-bold text-base text-white truncate">{settings.agency_name}</span>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Close navigation menu"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="p-2 rounded-lg text-teal-200 hover:bg-white/10 dark:hover:bg-slate-800"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -181,8 +188,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                     }}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium ${
                       active
-                        ? 'bg-slate-900 text-white dark:bg-slate-800 dark:text-amber-400'
-                        : 'text-slate-600 dark:text-slate-300'
+                        ? 'bg-[var(--st-primary)] text-white dark:bg-slate-800 dark:text-amber-400'
+                        : 'text-teal-100/80 dark:text-slate-300 hover:bg-white/10'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -191,15 +198,15 @@ export const AppShell: React.FC<AppShellProps> = ({
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800">
-              <p className="text-xs font-semibold truncate">{user.full_name}</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mb-3">
+            <div className="p-4 border-t border-teal-800/70 dark:border-slate-800 bg-[var(--st-sidebar-deep)] dark:bg-slate-900">
+              <p className="text-xs font-semibold text-white truncate">{user.full_name}</p>
+              <p className="text-[11px] text-amber-300 dark:text-slate-400 mb-3">
                 {ROLE_LABELS[user.role]}
               </p>
               <button
                 type="button"
                 onClick={onLogout}
-                className="w-full py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700"
+                className="w-full py-2 text-xs font-medium rounded-lg border border-teal-700/70 dark:border-slate-700 text-teal-100 hover:bg-white/10"
               >
                 Sign Out
               </button>
@@ -211,22 +218,22 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Main Column */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
         {/* Top Bar Contract: Breadcrumb Left — Actions Right */}
-        <header className="sticky top-0 z-20 h-14 sm:h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4 no-print">
+        <header className="sticky top-0 z-20 h-14 sm:h-16 bg-[var(--st-canvas)]/95 dark:bg-slate-900/95 backdrop-blur border-b border-amber-900/10 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-[var(--st-secondary)] dark:text-slate-300 hover:bg-[var(--st-sand)] dark:hover:bg-slate-800"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden sm:inline text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              <span className="hidden sm:inline font-medium text-[var(--st-primary)] dark:text-amber-400 whitespace-nowrap">
                 {settings.agency_name}
               </span>
-              <span className="hidden sm:inline text-slate-300 dark:text-slate-700">/</span>
-              <h1 className="font-display font-semibold text-slate-900 dark:text-white truncate">
+              <span className="hidden sm:inline text-amber-900/25 dark:text-slate-700">/</span>
+              <h1 className="font-serif-display font-bold text-base sm:text-lg text-[var(--st-secondary)] dark:text-white truncate">
                 {currentNav?.label || 'Workspace'}
               </h1>
             </div>
@@ -237,9 +244,9 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 type="button"
                 onClick={onBackToWebsite}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 dark:border-slate-700 text-[var(--st-teal-mid)] dark:text-slate-200 hover:bg-[var(--st-teal-mid)]/5 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
               >
-                <Globe className="w-3.5 h-3.5 text-amber-600" />
+                <Globe className="w-3.5 h-3.5 text-[var(--st-primary)]" />
                 <span>Website</span>
               </button>
             )}
@@ -247,7 +254,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 type="button"
                 onClick={onQuickNewBooking}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-colors whitespace-nowrap shrink-0 uppercase tracking-wide"
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-white shadow-sm transition-colors whitespace-nowrap shrink-0 uppercase tracking-wide"
               >
                 <span>BOOK NOW</span>
               </button>
@@ -291,7 +298,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 type="button"
                 onClick={onQuickNewBooking}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0"
+                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[var(--st-secondary)] dark:bg-amber-500 text-white dark:text-slate-950 hover:bg-[var(--st-teal-mid)] dark:hover:bg-amber-400 transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>New Booking</span>
@@ -300,10 +307,10 @@ export const AppShell: React.FC<AppShellProps> = ({
 
             {/* Notification Popover */}
             {notifOpen && (
-              <div className="absolute right-0 top-12 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg p-4 z-40">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-                  <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    Alerts & Reminders
+              <div className="absolute right-0 top-12 w-80 sm:w-96 bg-white dark:bg-slate-900 border border-amber-900/15 dark:border-slate-800 rounded-xl shadow-lg p-4 z-40">
+                <div className="flex items-center justify-between pb-3 border-b border-amber-900/10 dark:border-slate-800">
+                  <h2 className="font-serif-display text-sm font-bold text-[var(--st-secondary)] dark:text-white">
+                    Alerts &amp; Reminders
                   </h2>
                   <button
                     type="button"
@@ -314,7 +321,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto mt-1">
+                <div className="divide-y divide-amber-900/10 dark:divide-slate-800 max-h-80 overflow-y-auto mt-1">
                   {notifications.length === 0 ? (
                     <p className="py-6 text-center text-xs text-slate-500">
                       All compliance documents and payments are up to date.
@@ -323,7 +330,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     notifications.map((n) => (
                       <div key={n.id} className="py-2.5 text-xs space-y-0.5">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-slate-900 dark:text-slate-100">
+                          <span className="font-semibold text-[var(--st-secondary)] dark:text-slate-100">
                             {n.title}
                           </span>
                           <span
@@ -331,7 +338,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                               n.severity === 'critical'
                                 ? 'text-red-600 dark:text-red-400'
                                 : n.severity === 'warning'
-                                ? 'text-amber-600 dark:text-amber-400'
+                                ? 'text-[var(--st-primary)] dark:text-amber-400'
                                 : 'text-slate-500'
                             }`}
                           >
@@ -353,10 +360,10 @@ export const AppShell: React.FC<AppShellProps> = ({
           {children}
         </main>
 
-        {/* Mobile Bottom Navigation (Compact <= 56px, well within 15% sticky cap) */}
+        {/* Mobile Bottom Navigation */}
         <nav
           aria-label="Mobile quick navigation"
-          className="lg:hidden fixed bottom-0 inset-x-0 h-14 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-around px-1 z-30 no-print"
+          className="lg:hidden fixed bottom-0 inset-x-0 h-14 bg-[var(--st-canvas)] dark:bg-slate-900 border-t border-amber-900/15 dark:border-slate-800 flex items-center justify-around px-1 z-30 no-print"
         >
           {mobileBottomNav.map((item) => {
             const Icon = item.icon;
@@ -368,8 +375,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                 onClick={() => onSelectSection(item.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 text-[11px] font-medium min-w-[56px] ${
                   active
-                    ? 'text-slate-900 dark:text-amber-400'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'text-[var(--st-primary)] font-semibold dark:text-amber-400'
+                    : 'text-[var(--st-secondary)]/70 dark:text-slate-400'
                 }`}
               >
                 <Icon className="w-4 h-4" />

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import type { WebsiteConfig } from '../../utils/websiteCatalog';
 import { AboutPage } from './AboutPage';
 import { ContactPage } from './ContactPage';
 import { EnquiryModal } from './EnquiryModal';
@@ -8,6 +9,7 @@ import { WebsiteFooter } from './WebsiteFooter';
 import { WebsiteHeader, type PublicPage } from './WebsiteHeader';
 
 interface SamriddhiWebsiteProps {
+  websiteConfig: WebsiteConfig;
   onOpenBookingApp: () => void;
 }
 
@@ -24,6 +26,7 @@ function pathForPage(page: PublicPage): string {
 }
 
 export const SamriddhiWebsite: React.FC<SamriddhiWebsiteProps> = ({
+  websiteConfig,
   onOpenBookingApp,
 }) => {
   const [currentPage, setCurrentPage] = useState<PublicPage>(() =>
@@ -54,9 +57,10 @@ export const SamriddhiWebsite: React.FC<SamriddhiWebsiteProps> = ({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFBF5] text-slate-900">
+    <div className="min-h-screen flex flex-col bg-[var(--st-canvas)] text-slate-900">
       <WebsiteHeader
         currentPage={currentPage}
+        contactPhone={websiteConfig.siteMeta.contactPhone}
         onNavigate={navigate}
         onBookNow={onOpenBookingApp}
         onPlanTrip={() => openEnquiryFor('Custom Family India Tour')}
@@ -65,12 +69,16 @@ export const SamriddhiWebsite: React.FC<SamriddhiWebsiteProps> = ({
       <main className="flex-1">
         {currentPage === 'home' && (
           <HomePage
+            websiteConfig={websiteConfig}
             onNavigate={navigate}
             onEnquirePackage={openEnquiryFor}
           />
         )}
         {currentPage === 'packages' && (
-          <PackagesPage onEnquirePackage={openEnquiryFor} />
+          <PackagesPage
+            packages={websiteConfig.packages}
+            onEnquirePackage={openEnquiryFor}
+          />
         )}
         {currentPage === 'about' && (
           <AboutPage
@@ -79,11 +87,15 @@ export const SamriddhiWebsite: React.FC<SamriddhiWebsiteProps> = ({
           />
         )}
         {currentPage === 'contact' && (
-          <ContactPage onBookNow={onOpenBookingApp} />
+          <ContactPage
+            websiteConfig={websiteConfig}
+            onBookNow={onOpenBookingApp}
+          />
         )}
       </main>
 
       <WebsiteFooter
+        websiteConfig={websiteConfig}
         onNavigate={navigate}
         onBookNow={onOpenBookingApp}
         onSelectDestination={(dest) => {
@@ -95,6 +107,7 @@ export const SamriddhiWebsite: React.FC<SamriddhiWebsiteProps> = ({
       <EnquiryModal
         open={enquiryModalOpen}
         initialPackageTitle={selectedPackageTitle}
+        websiteConfig={websiteConfig}
         onClose={() => setEnquiryModalOpen(false)}
         onOpenBookingApp={onOpenBookingApp}
       />

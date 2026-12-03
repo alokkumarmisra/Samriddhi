@@ -1,33 +1,32 @@
 import React from 'react';
 import { Globe, Mail, MapPin, Phone } from 'lucide-react';
+import { parsePhoneEntries, type WebsiteConfig } from '../../utils/websiteCatalog';
 import type { PublicPage } from './WebsiteHeader';
 
 interface WebsiteFooterProps {
+  websiteConfig: WebsiteConfig;
   onNavigate: (page: PublicPage) => void;
   onBookNow: () => void;
   onSelectDestination: (title: string) => void;
 }
 
-const POPULAR_DESTINATIONS = [
-  'Char Dham Yatra',
-  'Royal Rajasthan',
-  'Himalayan Escape',
-  'Kerala Backwaters',
-  'Ayodhya, Kashi & Prayagraj',
-];
-
 export const WebsiteFooter: React.FC<WebsiteFooterProps> = ({
+  websiteConfig,
   onNavigate,
   onBookNow,
   onSelectDestination,
 }) => {
+  const { siteMeta, packages } = websiteConfig;
+  const popularDestinations = packages.slice(0, 5).map((p) => p.title);
+  const phoneEntries = parsePhoneEntries(siteMeta.contactPhone);
+
   const go = (page: PublicPage) => {
     onNavigate(page);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
-    <footer className="bg-[#082F3C] text-slate-200 border-t border-teal-900/80">
+    <footer className="bg-[var(--st-sidebar)] text-slate-200 border-t border-teal-900/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
         {/* Column 1: Brand Voice */}
         <div className="lg:col-span-4 space-y-4">
@@ -47,7 +46,7 @@ export const WebsiteFooter: React.FC<WebsiteFooterProps> = ({
           <button
             type="button"
             onClick={onBookNow}
-            className="inline-flex items-center px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg bg-[#D95D14] hover:bg-[#EA6A1F] text-white transition-colors"
+            className="inline-flex items-center px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-lg bg-[var(--st-primary)] hover:bg-[var(--st-primary-light)] text-white transition-colors"
           >
             BOOK NOW! · Open Fleet App
           </button>
@@ -93,7 +92,7 @@ export const WebsiteFooter: React.FC<WebsiteFooterProps> = ({
             Popular Destinations
           </h3>
           <ul className="space-y-2 text-sm text-teal-100/90">
-            {POPULAR_DESTINATIONS.map((dest) => (
+            {popularDestinations.map((dest) => (
               <li key={dest}>
                 <button
                   type="button"
@@ -115,18 +114,25 @@ export const WebsiteFooter: React.FC<WebsiteFooterProps> = ({
           <ul className="space-y-2.5 text-sm text-teal-100/90">
             <li className="flex items-start gap-2.5">
               <MapPin className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <span>Shivala / Awas Vikas, Gonda, Uttar Pradesh 271001</span>
+              <span>{siteMeta.officeAddress}</span>
             </li>
-            <li className="flex items-center gap-2.5">
-              <Phone className="w-4 h-4 text-amber-400 shrink-0" />
-              <a href="tel:+919839902483" className="hover:text-white tabular-nums">
-                +91 98399 02483
-              </a>
+            <li className="flex items-start gap-2.5">
+              <Phone className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 tabular-nums">
+                {phoneEntries.map((entry, idx) => (
+                  <React.Fragment key={`${entry.telHref}-${idx}`}>
+                    {idx > 0 && <span aria-hidden="true" className="text-teal-300/60">/</span>}
+                    <a href={entry.telHref} className="hover:text-white transition-colors">
+                      {entry.display}
+                    </a>
+                  </React.Fragment>
+                ))}
+              </div>
             </li>
             <li className="flex items-center gap-2.5">
               <Mail className="w-4 h-4 text-amber-400 shrink-0" />
-              <a href="mailto:bookings@samriddhitravels.in" className="hover:text-white break-all">
-                bookings@samriddhitravels.in
+              <a href={`mailto:${siteMeta.contactEmail}`} className="hover:text-white break-all">
+                {siteMeta.contactEmail}
               </a>
             </li>
             <li className="flex items-center gap-2.5">
@@ -137,7 +143,7 @@ export const WebsiteFooter: React.FC<WebsiteFooterProps> = ({
         </div>
       </div>
 
-      <div className="border-t border-teal-800/70 bg-[#06242E]">
+      <div className="border-t border-teal-800/70 bg-[var(--st-sidebar-deep)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-teal-200/75">
           <p>© {new Date().getFullYear()} Samriddhi Travels · samriddhitravels.in · All rights reserved.</p>
           <p>Domestic India Pilgrimages, Family Holidays &amp; Verified Chauffeur Fleet</p>

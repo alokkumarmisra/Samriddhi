@@ -228,6 +228,15 @@ export function initializeDatabaseSchema() {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_audit_logs_agency ON audit_logs(agency_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS website_config (
+      id TEXT PRIMARY KEY,
+      agency_id TEXT NOT NULL UNIQUE REFERENCES agencies(id),
+      theme_json TEXT NOT NULL,
+      packages_json TEXT NOT NULL,
+      site_meta_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   const safeMigrations = [

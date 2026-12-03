@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Phone, Send, X } from 'lucide-react';
 import { tmsApi } from '../../utils/apiClient';
-import { TOUR_PACKAGES, validateEnquiryInput } from '../../utils/websiteCatalog';
+import {
+  formatTelHref,
+  validateEnquiryInput,
+  type WebsiteConfig,
+} from '../../utils/websiteCatalog';
 
 interface EnquiryModalProps {
   open: boolean;
   initialPackageTitle?: string;
+  websiteConfig: WebsiteConfig;
   onClose: () => void;
   onOpenBookingApp: () => void;
 }
@@ -13,13 +18,19 @@ interface EnquiryModalProps {
 export const EnquiryModal: React.FC<EnquiryModalProps> = ({
   open,
   initialPackageTitle = '',
+  websiteConfig,
   onClose,
   onOpenBookingApp,
 }) => {
+  const { packages, siteMeta } = websiteConfig;
+  const telHref = formatTelHref(siteMeta.contactPhone);
+
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
-  const [destination, setDestination] = useState(initialPackageTitle || 'Char Dham Yatra');
+  const [destination, setDestination] = useState(
+    initialPackageTitle || packages[0]?.title || 'Char Dham Yatra'
+  );
   const [pickupLocation, setPickupLocation] = useState('Gonda / Lucknow');
   const [travelDate, setTravelDate] = useState(() => {
     const d = new Date();
@@ -37,13 +48,13 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
 
   useEffect(() => {
     if (open) {
-      setDestination(initialPackageTitle || 'Char Dham Yatra');
+      setDestination(initialPackageTitle || packages[0]?.title || 'Char Dham Yatra');
       setErrors({});
       setServerError('');
       setSuccessMsg('');
       setReferenceNo('');
     }
-  }, [open, initialPackageTitle]);
+  }, [open, initialPackageTitle, packages]);
 
   if (!open) return null;
 
@@ -92,8 +103,8 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
       aria-modal="true"
       aria-labelledby="enquiry-modal-title"
     >
-      <div className="bg-[#FFFBF5] border border-amber-900/15 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden max-h-[92vh] flex flex-col">
-        <div className="px-6 py-4 bg-[#0B3948] text-white flex items-center justify-between gap-4">
+      <div className="bg-[var(--st-canvas)] border border-amber-900/15 rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden max-h-[92vh] flex flex-col">
+        <div className="px-6 py-4 bg-[var(--st-secondary)] text-white flex items-center justify-between gap-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
               Samriddhi Travels · Family Trip Desk
@@ -119,7 +130,7 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div className="space-y-1.5">
-                <p className="text-xs font-mono font-semibold text-[#0F4C5C] uppercase tracking-wider">
+                <p className="text-xs font-mono font-semibold text-[var(--st-teal-mid)] uppercase tracking-wider">
                   Reference: {referenceNo}
                 </p>
                 <h3 className="font-serif-display text-xl font-bold text-slate-900">
@@ -134,7 +145,7 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                     onClose();
                     onOpenBookingApp();
                   }}
-                  className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg bg-[#D95D14] hover:bg-[#B84A0C] text-white"
+                  className="px-5 py-2.5 text-xs font-bold uppercase tracking-wider rounded-lg bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-white"
                 >
                   Open Booking Desk (BOOK NOW!)
                 </button>
@@ -167,7 +178,7 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Rajesh Verma"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                   {errors.full_name && <p className="text-[11px] text-red-600 mt-1">{errors.full_name}</p>}
                 </div>
@@ -182,8 +193,8 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                     required
                     value={mobile}
                     onChange={(e) => setMobile(e.target.value)}
-                    placeholder="+91 98399 XXXXX"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    placeholder={siteMeta.contactPhone}
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                   {errors.mobile && <p className="text-[11px] text-red-600 mt-1">{errors.mobile}</p>}
                 </div>
@@ -198,9 +209,9 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                     id="modal-dest"
                     value={destination}
                     onChange={(e) => setDestination(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   >
-                    {TOUR_PACKAGES.map((pkg) => (
+                    {packages.map((pkg) => (
                       <option key={pkg.id} value={pkg.title}>
                         {pkg.title} ({pkg.durationLabel})
                       </option>
@@ -219,7 +230,7 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                     value={pickupLocation}
                     onChange={(e) => setPickupLocation(e.target.value)}
                     placeholder="Gonda, Lucknow, Delhi..."
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                 </div>
               </div>
@@ -234,7 +245,7 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                     type="date"
                     value={travelDate}
                     onChange={(e) => setTravelDate(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                 </div>
                 <div>
@@ -248,7 +259,7 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                     max={50}
                     value={travelers}
                     onChange={(e) => setTravelers(Number(e.target.value) || 1)}
-                    className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                   {errors.travelers && <p className="text-[11px] text-red-600 mt-1">{errors.travelers}</p>}
                 </div>
@@ -262,7 +273,7 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@email.com"
-                    className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                    className="w-full px-3 py-2.5 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                   />
                   {errors.email && <p className="text-[11px] text-red-600 mt-1">{errors.email}</p>}
                 </div>
@@ -278,22 +289,22 @@ export const EnquiryModal: React.FC<EnquiryModalProps> = ({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Share hotel preference, wheelchair/senior comfort needs, or custom stops..."
-                  className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#D95D14]"
+                  className="w-full px-3.5 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[var(--st-primary)]"
                 />
               </div>
 
-              <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
                 <a
-                  href="tel:+919839902483"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F4C5C] hover:text-[#D95D14] whitespace-nowrap"
+                  href={telHref}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--st-teal-mid)] hover:text-[var(--st-primary)]"
                 >
                   <Phone className="w-3.5 h-3.5 shrink-0" />
-                  <span>Call +91 98399 02483</span>
+                  <span className="tabular-nums">Call {siteMeta.contactPhone}</span>
                 </a>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-[#D95D14] hover:bg-[#B84A0C] text-white disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-white disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
                 >
                   <Send className="w-4 h-4 shrink-0" />
                   <span>{submitting ? 'Submitting...' : 'Send Tour Enquiry'}</span>

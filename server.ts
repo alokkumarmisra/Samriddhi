@@ -15,6 +15,11 @@ import {
   type ParsedAdvanceBookingRow,
   type ParsedBalanceSheetRow,
 } from './src/utils/workbookParser.ts';
+import {
+  DEFAULT_WEBSITE_CONFIG,
+  sanitizeWebsiteConfig,
+  type WebsiteConfig,
+} from './src/utils/websiteCatalog.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
@@ -373,6 +378,15 @@ db.exec(`
     created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_audit_logs_agency ON audit_logs(agency_id, created_at DESC);
+
+  CREATE TABLE IF NOT EXISTS website_config (
+    id TEXT PRIMARY KEY,
+    agency_id TEXT NOT NULL UNIQUE REFERENCES agencies(id),
+    theme_json TEXT NOT NULL,
+    packages_json TEXT NOT NULL,
+    site_meta_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
 `);
 
 // ---------------------------------------------------------------------------
@@ -622,8 +636,8 @@ function seedInitialDataIfEmpty() {
       agencyName,
       '/src/assets/images/agency_default_emblem_1795459461912.jpg',
       'Station Road, Civil Lines, Gonda, Uttar Pradesh 271001',
-      '9839902483',
-      '9839902483',
+      '+91 96827 98249 / +91 97183 83506',
+      '+91 96827 98249 / +91 97183 83506',
       'alok@samriddhitravels.in',
       'https://samriddhitravels.in',
       '09AABCS4821K1Z5',
@@ -677,7 +691,7 @@ function seedInitialDataIfEmpty() {
         'Gonda, Uttar Pradesh',
         `UP43-202000${String(14500 + idx * 29)}`,
         idx === 2 ? offsetDateIso(18) : offsetDateIso(240 + idx * 15),
-        '9839902483',
+        '9682798249 / 9718383506',
         '2025-09-01',
         isSelf ? 'Hybrid' : 'Per Trip',
         0,
@@ -1198,6 +1212,75 @@ function seedInitialDataIfEmpty() {
 
 seedInitialDataIfEmpty();
 
+// Ensure existing phone records include +91 96827 98249 before +91 97183 83506
+try {
+  db.prepare(
+    `UPDATE agency_settings
+     SET contact_number = '+91 96827 98249 / +91 97183 83506',
+         whatsapp_number = '+91 96827 98249 / +91 97183 83506'
+     WHERE REPLACE(REPLACE(contact_number, ' ', ''), '+91', '') IN ('9839902483', '9718383506')`
+  ).run();
+  db.prepare(
+    `UPDATE drivers
+     SET emergency_contact = '9682798249 / 9718383506'
+     WHERE emergency_contact IN ('9839902483', '9718383506')`
+  ).run();
+
+  const existingWebConfigs = db
+    .prepare('SELECT id, site_meta_json FROM website_config')
+    .all() as Array<{ id: string; site_meta_json: string }>;
+  for (const cfg of existingWebConfigs) {
+    try {
+      const meta = JSON.parse(cfg.site_meta_json) as Record<string, unknown>;
+      const rawPhone = typeof meta.contactPhone === 'string' ? meta.contactPhone : '';
+      const digitsOnly = rawPhone.replace(/\D/g, '');
+      if (!digitsOnly.includes('9682798249') && (digitsOnly.includes('9718383506') || !rawPhone.trim())) {
+        meta.contactPhone = '+91 96827 98249 / +91 97183 83506';
+        db.prepare('UPDATE website_config SET site_meta_json = ? WHERE id = ?').run(
+          JSON.stringify(meta),
+          cfg.id
+        );
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
+} catch {
+  // Ignore migration error if table missing
+}
+
+function getWebsiteConfigForAgency(agencyId: string): WebsiteConfig {
+  const row = db
+    .prepare('SELECT theme_json, packages_json, site_meta_json, updated_at FROM website_config WHERE agency_id = ?')
+    .get(agencyId) as
+    | { theme_json: string; packages_json: string; site_meta_json: string; updated_at: string }
+    | undefined;
+
+  if (!row) {
+    const settingsRow = db
+      .prepare('SELECT contact_number, email_address, business_address FROM agency_settings WHERE agency_id = ?')
+      .get(agencyId) as { contact_number?: string; email_address?: string; business_address?: string } | undefined;
+    return sanitizeWebsiteConfig({
+      ...DEFAULT_WEBSITE_CONFIG,
+      siteMeta: {
+        ...DEFAULT_WEBSITE_CONFIG.siteMeta,
+        contactPhone: settingsRow?.contact_number || DEFAULT_WEBSITE_CONFIG.siteMeta.contactPhone,
+      },
+    });
+  }
+
+  try {
+    return sanitizeWebsiteConfig({
+      theme: JSON.parse(row.theme_json),
+      packages: JSON.parse(row.packages_json),
+      siteMeta: JSON.parse(row.site_meta_json),
+      updated_at: row.updated_at,
+    });
+  } catch {
+    return sanitizeWebsiteConfig(DEFAULT_WEBSITE_CONFIG);
+  }
+}
+
 async function geocodePlace(query: string): Promise<{ lat: number; lng: number; label: string }> {
   const clean = query.trim().toLowerCase();
   for (const [key, coord] of Object.entries(INDIAN_HUBS)) {
@@ -1475,6 +1558,10 @@ app.get('/api/public/branding', (_req, res) => {
     smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER),
     previewLoginEnabled: !IS_PROD && process.env.DISABLE_PREVIEW_LOGIN !== 'true',
   });
+});
+
+app.get('/api/public/website-config', (_req, res) => {
+  res.json({ config: getWebsiteConfigForAgency(DEFAULT_AGENCY_ID) });
 });
 
 app.post('/api/public/enquiry', (req, res) => {
@@ -1947,6 +2034,59 @@ app.put('/api/settings', authenticate, requireRoles('owner', 'admin'), (req: Aut
   writeAudit(req.user!.agency_id, req.user!.email, req.user!.role, 'SETTINGS_UPDATED', 'agency_settings', req.user!.agency_id, `Updated branding to "${agencyName}"`);
   const row = db.prepare('SELECT * FROM agency_settings WHERE agency_id = ?').get(req.user!.agency_id);
   res.json({ settings: row });
+});
+
+app.put('/api/website-config', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const sanitized = sanitizeWebsiteConfig(req.body);
+  const updatedAt = nowIso();
+  const existing = db
+    .prepare('SELECT id FROM website_config WHERE agency_id = ?')
+    .get(req.user!.agency_id) as { id: string } | undefined;
+
+  if (existing) {
+    db.prepare(
+      `UPDATE website_config
+       SET theme_json = ?, packages_json = ?, site_meta_json = ?, updated_at = ?
+       WHERE agency_id = ?`
+    ).run(
+      JSON.stringify(sanitized.theme),
+      JSON.stringify(sanitized.packages),
+      JSON.stringify(sanitized.siteMeta),
+      updatedAt,
+      req.user!.agency_id
+    );
+  } else {
+    db.prepare(
+      `INSERT INTO website_config (id, agency_id, theme_json, packages_json, site_meta_json, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('webcfg'),
+      req.user!.agency_id,
+      JSON.stringify(sanitized.theme),
+      JSON.stringify(sanitized.packages),
+      JSON.stringify(sanitized.siteMeta),
+      updatedAt
+    );
+  }
+
+  db.prepare(
+    `UPDATE agency_settings
+     SET contact_number = ?, whatsapp_number = ?, updated_at = ?
+     WHERE agency_id = ?`
+  ).run(sanitized.siteMeta.contactPhone, sanitized.siteMeta.contactPhone, updatedAt, req.user!.agency_id);
+
+  const featuredCount = sanitized.packages.filter((p) => p.featured).length;
+  writeAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'WEBSITE_CONFIG_UPDATED',
+    'website_config',
+    req.user!.agency_id,
+    `Updated theme (${sanitized.theme.presetName}, ${sanitized.theme.primaryColor}), ${sanitized.packages.length} packages (${featuredCount} featured), phone ${sanitized.siteMeta.contactPhone}`
+  );
+
+  res.json({ config: { ...sanitized, updated_at: updatedAt } });
 });
 
 app.get('/api/users', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {

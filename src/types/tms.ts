@@ -19,6 +19,7 @@ export type NavSection =
   | 'accounts'
   | 'reports'
   | 'driver_mode'
+  | 'website_admin'
   | 'settings';
 
 export type BookingCategory =
@@ -446,6 +447,7 @@ export const ROLE_NAV_ACCESS: Record<UserRole, NavSection[]> = {
     'accounts',
     'reports',
     'driver_mode',
+    'website_admin',
     'settings',
   ],
   admin: [
@@ -460,6 +462,7 @@ export const ROLE_NAV_ACCESS: Record<UserRole, NavSection[]> = {
     'expenses',
     'accounts',
     'reports',
+    'website_admin',
     'settings',
   ],
   booking_manager: ['dashboard', 'bookings', 'advance_bookings', 'customers', 'trips', 'reports'],

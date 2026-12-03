@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Menu, Phone, X } from 'lucide-react';
 import { mediaAssetLookup } from '../../data/tourMedia';
+import { parsePhoneEntries } from '../../utils/websiteCatalog';
 
 export type PublicPage = 'home' | 'packages' | 'about' | 'contact';
 
 interface WebsiteHeaderProps {
   currentPage: PublicPage;
+  contactPhone: string;
   onNavigate: (page: PublicPage) => void;
   onBookNow: () => void;
   onPlanTrip: () => void;
@@ -20,11 +22,13 @@ const NAV_LINKS: Array<{ id: PublicPage; label: string }> = [
 
 export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
   currentPage,
+  contactPhone,
   onNavigate,
   onBookNow,
   onPlanTrip,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const phoneEntries = parsePhoneEntries(contactPhone);
 
   const go = (page: PublicPage) => {
     onNavigate(page);
@@ -33,7 +37,7 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FFFBF5]/95 backdrop-blur-md border-b border-amber-900/10">
+    <header className="sticky top-0 z-40 bg-[var(--st-canvas)]/95 backdrop-blur-md border-b border-amber-900/10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
         {/* Left: Samriddhi Travels Brand Wordmark */}
         <button
@@ -50,7 +54,7 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
             />
           )}
           <div className="leading-tight">
-            <span className="block font-serif-display text-lg sm:text-xl font-bold text-[#0B3948] tracking-tight group-hover:text-[#D95D14] transition-colors">
+            <span className="block font-serif-display text-lg sm:text-xl font-bold text-[var(--st-secondary)] tracking-tight group-hover:text-[var(--st-primary)] transition-colors">
               Samriddhi Travels
             </span>
             <span className="hidden sm:block text-[11px] font-medium text-amber-800/80 tracking-wide">
@@ -71,15 +75,15 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
                 aria-current={active ? 'page' : undefined}
                 className={`relative py-2 text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'text-[#D95D14] font-semibold'
-                    : 'text-slate-700 hover:text-[#0B3948]'
+                    ? 'text-[var(--st-primary)] font-semibold'
+                    : 'text-slate-700 hover:text-[var(--st-secondary)]'
                 }`}
               >
                 {item.label}
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-[#D95D14] rounded-full"
+                    className="absolute inset-x-0 -bottom-0.5 h-0.5 bg-[var(--st-primary)] rounded-full"
                   />
                 )}
               </button>
@@ -87,20 +91,27 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
           })}
         </nav>
 
-        {/* Right Side Top: Plan a Trip + BOOK NOW! (opens current TMS app) */}
+        {/* Right Side Top: Phone Links + Plan a Trip + BOOK NOW! (opens current TMS app) */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          <a
-            href="tel:+919839902483"
-            className="hidden xl:inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F4C5C] hover:text-[#D95D14] transition-colors whitespace-nowrap"
-          >
-            <Phone className="w-3.5 h-3.5" />
-            <span className="tabular-nums">+91 98399 02483</span>
-          </a>
+          <div className="hidden xl:inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--st-teal-mid)] whitespace-nowrap">
+            <Phone className="w-3.5 h-3.5 shrink-0" />
+            {phoneEntries.map((entry, idx) => (
+              <React.Fragment key={`${entry.telHref}-${idx}`}>
+                {idx > 0 && <span aria-hidden="true" className="text-slate-400">/</span>}
+                <a
+                  href={entry.telHref}
+                  className="hover:text-[var(--st-primary)] transition-colors tabular-nums"
+                >
+                  {entry.display}
+                </a>
+              </React.Fragment>
+            ))}
+          </div>
 
           <button
             type="button"
             onClick={onPlanTrip}
-            className="hidden sm:inline-flex items-center px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#0F4C5C]/25 text-[#0F4C5C] hover:bg-[#0F4C5C]/5 transition-colors whitespace-nowrap"
+            className="hidden sm:inline-flex items-center px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 text-[var(--st-teal-mid)] hover:bg-[var(--st-teal-mid)]/5 transition-colors whitespace-nowrap"
           >
             Plan a Trip
           </button>
@@ -109,7 +120,7 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
             type="button"
             onClick={onBookNow}
             data-testid="header-book-now-btn"
-            className="inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-[#D95D14] hover:bg-[#B84A0C] text-white shadow-sm transition-colors whitespace-nowrap tracking-wide uppercase"
+            className="inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-white shadow-sm transition-colors whitespace-nowrap tracking-wide uppercase"
           >
             BOOK NOW!
           </button>
@@ -127,7 +138,7 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-amber-900/10 bg-[#FFFBF5] px-4 py-4 space-y-1.5">
+        <div className="md:hidden border-t border-amber-900/10 bg-[var(--st-canvas)] px-4 py-4 space-y-1.5">
           {NAV_LINKS.map((item) => {
             const active = currentPage === item.id;
             return (
@@ -137,7 +148,7 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
                 onClick={() => go(item.id)}
                 className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
                   active
-                    ? 'bg-amber-100/70 text-[#D95D14] font-semibold'
+                    ? 'bg-amber-100/70 text-[var(--st-primary)] font-semibold'
                     : 'text-slate-700 hover:bg-amber-50'
                 }`}
               >
@@ -146,13 +157,24 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
             );
           })}
           <div className="pt-3 mt-2 border-t border-amber-900/10 flex flex-col gap-2">
+            <div className="w-full py-2 px-4 text-xs font-semibold text-center text-[var(--st-teal-mid)] flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 tabular-nums">
+              <span>Call</span>
+              {phoneEntries.map((entry, idx) => (
+                <React.Fragment key={`mob-${entry.telHref}-${idx}`}>
+                  {idx > 0 && <span aria-hidden="true" className="text-slate-400">/</span>}
+                  <a href={entry.telHref} className="hover:text-[var(--st-primary)]">
+                    {entry.display}
+                  </a>
+                </React.Fragment>
+              ))}
+            </div>
             <button
               type="button"
               onClick={() => {
                 setMobileOpen(false);
                 onPlanTrip();
               }}
-              className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg border border-[#0F4C5C]/25 text-[#0F4C5C]"
+              className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 text-[var(--st-teal-mid)]"
             >
               Plan a Trip
             </button>
@@ -162,7 +184,7 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
                 setMobileOpen(false);
                 onBookNow();
               }}
-              className="w-full py-2.5 px-4 text-sm font-bold rounded-lg bg-[#D95D14] text-white uppercase tracking-wide"
+              className="w-full py-2.5 px-4 text-sm font-bold rounded-lg bg-[var(--st-primary)] text-white uppercase tracking-wide"
             >
               BOOK NOW!
             </button>

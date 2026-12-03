@@ -35,8 +35,7 @@ export function formatINDateTime(dateStr: string | null | undefined): string {
   });
 }
 
-export function formatIndianMobile(phone: string | null | undefined): string {
-  if (!phone) return '—';
+function formatSingleIndianMobile(phone: string): string {
   const digits = phone.replace(/\D/g, '');
   if (digits.length === 10) {
     return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
@@ -45,6 +44,19 @@ export function formatIndianMobile(phone: string | null | undefined): string {
     return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
   }
   return phone;
+}
+
+export function formatIndianMobile(phone: string | null | undefined): string {
+  if (!phone) return '—';
+  if (/[/,|;]/.test(phone)) {
+    const parts = phone
+      .split(/[/,|;]+/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map(formatSingleIndianMobile);
+    return parts.length > 0 ? parts.join(' / ') : '—';
+  }
+  return formatSingleIndianMobile(phone);
 }
 
 export function formatDuration(minutes: number | null | undefined): string {
@@ -57,7 +69,8 @@ export function formatDuration(minutes: number | null | undefined): string {
 }
 
 export function buildWhatsAppShareUrl(phone: string, text: string): string {
-  const digits = (phone || '').replace(/\D/g, '');
+  const primary = (phone || '').split(/[/,|;]/)[0] || '';
+  const digits = primary.replace(/\D/g, '');
   const fullNumber = digits.length === 10 ? `91${digits}` : digits;
   const encoded = encodeURIComponent(text);
   return fullNumber

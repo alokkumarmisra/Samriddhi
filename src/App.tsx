@@ -11,6 +11,8 @@ import { setAuthToken, tmsApi } from './utils/apiClient';
 import type { WorkspacePayload } from './utils/apiClient';
 import { getExpiryStatus } from './utils/calculations';
 import { formatINDate, formatINR } from './utils/formatters';
+import { applyWebsiteThemeToDocument } from './utils/themeDom';
+import { DEFAULT_WEBSITE_CONFIG, type WebsiteConfig } from './utils/websiteCatalog';
 import { AuthScreen } from './components/auth/AuthScreen';
 import { AppShell } from './components/layout/AppShell';
 import { SamriddhiWebsite } from './components/website/SamriddhiWebsite';
@@ -28,6 +30,7 @@ import { AccountsView } from './components/accounts/AccountsView';
 import { ReportsView } from './components/reports/ReportsView';
 import { DriverModeView } from './components/driver/DriverModeView';
 import { SettingsView } from './components/settings/SettingsView';
+import { WebsiteAdminPanel } from './components/admin/WebsiteAdminPanel';
 import { DocumentModal } from './components/documents/DocumentModal';
 
 export default function App() {
@@ -41,6 +44,7 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [workspace, setWorkspace] = useState<WorkspacePayload | null>(null);
+  const [websiteConfig, setWebsiteConfig] = useState<WebsiteConfig>(DEFAULT_WEBSITE_CONFIG);
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
 
@@ -54,6 +58,17 @@ export default function App() {
     booking: Booking;
     type: 'quotation' | 'invoice';
   } | null>(null);
+
+  useEffect(() => {
+    tmsApi
+      .getPublicWebsiteConfig()
+      .then((res) => setWebsiteConfig(res.config))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    applyWebsiteThemeToDocument(websiteConfig.theme);
+  }, [websiteConfig.theme]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', appMode === 'app' && darkMode);
@@ -195,7 +210,12 @@ export default function App() {
   }, [workspace]);
 
   if (appMode === 'website') {
-    return <SamriddhiWebsite onOpenBookingApp={openBookingApp} />;
+    return (
+      <SamriddhiWebsite
+        websiteConfig={websiteConfig}
+        onOpenBookingApp={openBookingApp}
+      />
+    );
   }
 
   if (!user) {
@@ -211,7 +231,7 @@ export default function App() {
 
   if (!workspace) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center text-sm text-slate-600 dark:text-slate-400">
+      <div className="min-h-screen bg-[var(--st-canvas)] dark:bg-slate-950 flex items-center justify-center text-sm font-medium text-[var(--st-secondary)] dark:text-slate-400">
         {loadingWorkspace ? 'Loading agency workspace from database...' : 'Preparing workspace...'}
       </div>
     );
@@ -401,6 +421,15 @@ export default function App() {
         />
       )}
 
+      {effectiveSection === 'website_admin' && (
+        <WebsiteAdminPanel
+          config={websiteConfig}
+          onConfigSaved={setWebsiteConfig}
+          onRefreshWorkspace={loadWorkspace}
+          onOpenPublicWebsite={backToWebsite}
+        />
+      )}
+
       {effectiveSection === 'settings' && (
         <SettingsView
           currentUser={user}
@@ -409,6 +438,9 @@ export default function App() {
           drivers={workspace.drivers}
           auditLogs={workspace.audit_logs}
           onRefresh={loadWorkspace}
+          websiteConfig={websiteConfig}
+          onWebsiteConfigSaved={setWebsiteConfig}
+          onOpenPublicWebsite={backToWebsite}
         />
       )}
 
