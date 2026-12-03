@@ -78,6 +78,6 @@ jobs:
             fi
             sleep 3
           done
-          sudo /usr/bin/journalctl -u samriddhi -n 100 --no-pager
+          echo 'Deployment health check failed; inspect the samriddhi systemd journal on the VPS.'
           exit 1
           REMOTE
