@@ -242,3 +242,47 @@ export function estimateRoadDistanceKm(
   const durationMins = Math.max(15, Math.round((roadKm / 52) * 60));
   return { distanceKm: roadKm, durationMins };
 }
+
+export function extractBookingChannel(notes: string | null | undefined): string {
+  const m = (notes || '').match(/Booked By:\s*([^·]+)/i);
+  return m ? m[1].trim() : 'Direct / Self';
+}
+
+export interface BookingFilterOptions {
+  search: string;
+  statusFilter: string;
+  monthFilter: string;
+  channelFilter: string;
+  pendingOnly: boolean;
+  pinnedIds?: Iterable<string>;
+}
+
+export function filterBookingsList(bookings: Booking[], options: BookingFilterOptions): Booking[] {
+  const q = options.search.trim().toLowerCase();
+  const pinnedSet = new Set(options.pinnedIds || []);
+
+  return bookings.filter((b) => {
+    const isPinned = pinnedSet.has(b.id);
+    if (options.statusFilter !== 'All' && b.status !== options.statusFilter && !isPinned) {
+      return false;
+    }
+    if (options.monthFilter !== 'All' && !b.journey_start_date.startsWith(options.monthFilter)) {
+      return false;
+    }
+    if (options.channelFilter !== 'All' && extractBookingChannel(b.special_instructions) !== options.channelFilter) {
+      return false;
+    }
+    if (options.pendingOnly && b.remaining_balance <= 0) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      b.booking_number.toLowerCase().includes(q) ||
+      b.customer_name.toLowerCase().includes(q) ||
+      b.pickup_location.toLowerCase().includes(q) ||
+      b.destination.toLowerCase().includes(q) ||
+      b.mobile.includes(q) ||
+      (b.special_instructions || '').toLowerCase().includes(q)
+    );
+  });
+}

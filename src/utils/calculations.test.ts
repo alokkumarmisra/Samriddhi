@@ -7,6 +7,7 @@ import {
   computeTripDays,
   detectScheduleConflict,
   estimateRoadDistanceKm,
+  filterBookingsList,
   getExpiryStatus,
 } from './calculations';
 import type { Booking } from '../types/tms';
@@ -235,4 +236,79 @@ test('estimateRoadDistanceKm computes realistic Jaipur to Udaipur road distance'
   ]);
   assert.ok(result.distanceKm >= 350 && result.distanceKm <= 480);
   assert.ok(result.durationMins >= 360);
+});
+
+test('filterBookingsList keeps rows pinned after status change visible even when statusFilter is active', () => {
+  const base: Booking = {
+    id: 'bk-1',
+    agency_id: 'a-1',
+    booking_number: 'ST-101',
+    customer_id: 'c-1',
+    customer_name: 'Suresh',
+    mobile: '9682798249',
+    whatsapp: '9682798249',
+    email: '',
+    pickup_location: 'Gonda',
+    destination: 'Lucknow',
+    stops: [],
+    journey_start_date: '2026-11-24',
+    journey_start_time: '08:00',
+    journey_end_date: '2026-11-24',
+    journey_end_time: '20:00',
+    is_return_journey: true,
+    vehicle_category: 'SUV',
+    assigned_vehicle_id: null,
+    assigned_driver_id: null,
+    passengers: 4,
+    estimated_distance_km: 240,
+    estimated_duration_mins: 300,
+    booking_type: 'Round Trip',
+    pricing_mode: 'per_km',
+    per_km_rate: 13,
+    min_km_per_day: 250,
+    fixed_package_amount: 0,
+    driver_allowance: 500,
+    toll_amount: 0,
+    parking_amount: 0,
+    state_tax_amount: 0,
+    extra_charges: 0,
+    discount_amount: 0,
+    gst_rate: 0,
+    gst_amount: 0,
+    total_amount: 3500,
+    advance_amount: 0,
+    paid_amount: 0,
+    remaining_balance: 3500,
+    status: 'Ongoing',
+    special_instructions: '',
+    created_at: '2026-11-24T08:00:00Z',
+    updated_at: '2026-11-24T08:00:00Z',
+  };
+  const second: Booking = { ...base, id: 'bk-2', booking_number: 'ST-102', status: 'Confirmed' };
+
+  const keptAfterStatusChange = filterBookingsList([base, second], {
+    search: '',
+    statusFilter: 'Confirmed',
+    monthFilter: 'All',
+    channelFilter: 'All',
+    pendingOnly: false,
+    pinnedIds: ['bk-1'],
+  });
+  assert.deepEqual(
+    keptAfterStatusChange.map((b) => b.id),
+    ['bk-1', 'bk-2']
+  );
+
+  const withoutPins = filterBookingsList([base, second], {
+    search: '',
+    statusFilter: 'Confirmed',
+    monthFilter: 'All',
+    channelFilter: 'All',
+    pendingOnly: false,
+    pinnedIds: [],
+  });
+  assert.deepEqual(
+    withoutPins.map((b) => b.id),
+    ['bk-2']
+  );
 });

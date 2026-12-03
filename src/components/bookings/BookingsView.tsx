@@ -18,7 +18,13 @@ import type {
   PricingMode,
   Vehicle,
 } from '../../types/tms';
-import { calculateBookingPricing, computeTripDays, detectScheduleConflict } from '../../utils/calculations';
+import {
+  calculateBookingPricing,
+  computeTripDays,
+  detectScheduleConflict,
+  extractBookingChannel,
+  filterBookingsList,
+} from '../../utils/calculations';
 import { buildWhatsAppShareUrl, formatDuration, formatINDate, formatINR, formatIndianMobile } from '../../utils/formatters';
 import { tmsApi } from '../../utils/apiClient';
 
@@ -89,6 +95,9 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
   const [monthFilter, setMonthFilter] = useState<string>('All');
   const [channelFilter, setChannelFilter] = useState<string>('All');
   const [pendingOnly, setPendingOnly] = useState(false);
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  const [optimisticStatuses, setOptimisticStatuses] = useState<Record<string, BookingStatus>>({});
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 20;
   const [modalOpen, setModalOpen] = useState(Boolean(autoOpenModal));
@@ -336,6 +345,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
       };
 
       if (editingId) {
+        setPinnedIds((prev) => (prev.includes(editingId) ? prev : [...prev, editingId]));
         await tmsApi.updateBooking(editingId, payload);
         setFeedback('Booking updated successfully.');
       } else {
@@ -352,11 +362,22 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
   };
 
   const handleStatusChange = async (b: Booking, nextStatus: BookingStatus) => {
+    setPinnedIds((prev) => (prev.includes(b.id) ? prev : [...prev, b.id]));
+    setOptimisticStatuses((prev) => ({ ...prev, [b.id]: nextStatus }));
+    setUpdatingStatusId(b.id);
     try {
       await tmsApi.updateBooking(b.id, { status: nextStatus });
+      setFeedback(`${b.booking_number} status changed to ${nextStatus}.`);
       await onRefresh();
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Failed to update status.');
+    } finally {
+      setOptimisticStatuses((prev) => {
+        const next = { ...prev };
+        delete next[b.id];
+        return next;
+      });
+      setUpdatingStatusId((curr) => (curr === b.id ? null : curr));
     }
   };
 
@@ -370,11 +391,6 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
     }
   };
 
-  const extractChannel = (notes: string) => {
-    const m = (notes || '').match(/Booked By:\s*([^·]+)/i);
-    return m ? m[1].trim() : 'Direct / Self';
-  };
-
   const monthOptions = useMemo(() => {
     const set = new Set<string>();
     for (const b of bookings) {
@@ -386,7 +402,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
   const channelOptions = useMemo(() => {
     const counts = new Map<string, number>();
     for (const b of bookings) {
-      const ch = extractChannel(b.special_instructions);
+      const ch = extractBookingChannel(b.special_instructions);
       counts.set(ch, (counts.get(ch) || 0) + 1);
     }
     return Array.from(counts.entries())
@@ -394,24 +410,18 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
       .map(([ch]) => ch);
   }, [bookings]);
 
-  const filteredBookings = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return bookings.filter((b) => {
-      if (statusFilter !== 'All' && b.status !== statusFilter) return false;
-      if (monthFilter !== 'All' && !b.journey_start_date.startsWith(monthFilter)) return false;
-      if (channelFilter !== 'All' && extractChannel(b.special_instructions) !== channelFilter) return false;
-      if (pendingOnly && b.remaining_balance <= 0) return false;
-      if (!q) return true;
-      return (
-        b.booking_number.toLowerCase().includes(q) ||
-        b.customer_name.toLowerCase().includes(q) ||
-        b.pickup_location.toLowerCase().includes(q) ||
-        b.destination.toLowerCase().includes(q) ||
-        b.mobile.includes(q) ||
-        (b.special_instructions || '').toLowerCase().includes(q)
-      );
-    });
-  }, [bookings, search, statusFilter, monthFilter, channelFilter, pendingOnly]);
+  const filteredBookings = useMemo(
+    () =>
+      filterBookingsList(bookings, {
+        search,
+        statusFilter,
+        monthFilter,
+        channelFilter,
+        pendingOnly,
+        pinnedIds,
+      }),
+    [bookings, search, statusFilter, monthFilter, channelFilter, pendingOnly, pinnedIds]
+  );
 
   React.useEffect(() => {
     setPage(1);
@@ -472,7 +482,10 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
             <select
               aria-label="Filter bookings by status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPinnedIds([]);
+              }}
               className="px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
             >
               <option value="All">All Statuses ({bookings.length})</option>
@@ -518,7 +531,8 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
         {pagedBookings.map((b) => {
           const veh = b.assigned_vehicle_id ? vehicleMap.get(b.assigned_vehicle_id) : null;
           const drv = b.assigned_driver_id ? driverMap.get(b.assigned_driver_id) : null;
-          const channel = extractChannel(b.special_instructions);
+          const channel = extractBookingChannel(b.special_instructions);
+          const displayStatus = optimisticStatuses[b.id] ?? b.status;
           const waText = `*${agency.agency_name} — Booking ${b.booking_number}*\nCustomer: ${b.customer_name}\nRoute: ${b.pickup_location} to ${b.destination}\nDates: ${formatINDate(b.journey_start_date)} ${b.journey_start_time} to ${formatINDate(b.journey_end_date)}\nVehicle: ${veh ? `${veh.vehicle_name} (${veh.registration_number})` : b.vehicle_category}\nDriver: ${drv ? drv.full_name : 'To be assigned'}\nTotal: ${formatINR(b.total_amount)} | Balance: ${formatINR(b.remaining_balance)}`;
           return (
             <div
@@ -557,9 +571,10 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <select
                   aria-label={`Change status for ${b.booking_number}`}
-                  value={b.status}
+                  value={displayStatus}
+                  disabled={updatingStatusId === b.id}
                   onChange={(e) => handleStatusChange(b, e.target.value as BookingStatus)}
-                  className="px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  className="px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 disabled:opacity-60"
                 >
                   {BOOKING_STATUSES.map((st) => (
                     <option key={st} value={st}>
@@ -633,7 +648,8 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
               {pagedBookings.map((b) => {
                 const veh = b.assigned_vehicle_id ? vehicleMap.get(b.assigned_vehicle_id) : null;
                 const drv = b.assigned_driver_id ? driverMap.get(b.assigned_driver_id) : null;
-                const channel = extractChannel(b.special_instructions);
+                const channel = extractBookingChannel(b.special_instructions);
+                const displayStatus = optimisticStatuses[b.id] ?? b.status;
                 const waText = `*${agency.agency_name} — Booking ${b.booking_number}*\nCustomer: ${b.customer_name}\nRoute: ${b.pickup_location} to ${b.destination}\nDates: ${formatINDate(b.journey_start_date)} ${b.journey_start_time} to ${formatINDate(b.journey_end_date)}\nVehicle: ${veh ? `${veh.vehicle_name} (${veh.registration_number})` : b.vehicle_category}\nDriver: ${drv ? `${drv.full_name} (${drv.mobile})` : 'To be assigned'}\nTotal: ${formatINR(b.total_amount)} | Balance: ${formatINR(b.remaining_balance)}`;
 
                 return (
@@ -675,9 +691,10 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                     <td className="px-4 py-3">
                       <select
                         aria-label={`Change status for ${b.booking_number}`}
-                        value={b.status}
+                        value={displayStatus}
+                        disabled={updatingStatusId === b.id}
                         onChange={(e) => handleStatusChange(b, e.target.value as BookingStatus)}
-                        className="px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
+                        className="px-2 py-1 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 disabled:opacity-60"
                       >
                         {BOOKING_STATUSES.map((st) => (
                           <option key={st} value={st}>
