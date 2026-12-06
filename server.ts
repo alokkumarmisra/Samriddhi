@@ -13,6 +13,7 @@ import {
   type ParsedAdvanceBookingRow,
   type ParsedBalanceSheetRow,
 } from './src/utils/workbookParser.ts';
+import type { ParsedSamriddhiTrip } from './src/utils/samriddhiCsvParser.ts';
 import {
   DEFAULT_WEBSITE_CONFIG,
   sanitizeWebsiteConfig,
