@@ -35,11 +35,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     Pick<AgencySettings, 'agency_name' | 'logo_url' | 'contact_number' | 'email_address'> | null
   >(null);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
-  const [previewEnabled, setPreviewEnabled] = useState(true);
+  const [previewEnabled, setPreviewEnabled] = useState(false);
 
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('alok@samriddhitravels.in');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [otpStage, setOtpStage] = useState(false);
@@ -59,6 +59,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         setBranding(res.branding);
         setSmtpConfigured(res.smtpConfigured);
         setPreviewEnabled(res.previewLoginEnabled);
+        if (res.previewLoginEnabled) {
+          setEmail((prev) => prev || 'alok@samriddhitravels.in');
+          setPassword((prev) => prev || 'password123');
+        }
       })
       .catch(() => {});
   }, []);

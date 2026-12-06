@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import 'dotenv/config';
+import { hashPassword, verifyPassword } from './password';
+
+export { hashPassword, verifyPassword };
 
 const DB_PATH = path.resolve(process.cwd(), process.env.DATABASE_PATH || './data/tms.sqlite');
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
@@ -263,19 +266,4 @@ export function initializeDatabaseSchema() {
       // Column already exists
     }
   }
-}
-
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
-}
-
-export function verifyPassword(password: string, stored: string): boolean {
-  const [salt, keyHex] = stored.split(':');
-  if (!salt || !keyHex) return false;
-  const derived = crypto.scryptSync(password, salt, 64);
-  const keyBuf = Buffer.from(keyHex, 'hex');
-  if (derived.length !== keyBuf.length) return false;
-  return crypto.timingSafeEqual(derived, keyBuf);
 }
