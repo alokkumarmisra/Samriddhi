@@ -44,7 +44,10 @@ const csvPath = path.resolve(
 // This private production booking register is gitignored and only exists in
 // deployment (e.g. /var/www/travel-agency). Skip locally when absent rather
 // than failing the suite on missing private data.
-const runCsvTest = fs.existsSync(csvPath) ? test : test.skip;
+let runCsvTest = test.skip;
+try {
+  if (fs.statSync(csvPath).isFile()) runCsvTest = test;
+} catch {}
 
 runCsvTest('parseSamriddhiCsv parses the full attached Samriddhi Travels spreadsheet cleanly', () => {
   const raw = fs.readFileSync(csvPath, 'utf8');
