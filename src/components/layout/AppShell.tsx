@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Archive,
   BarChart3,
   Bell,
   CalendarClock,
@@ -58,6 +59,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentTyp
   { id: 'driver_mode', label: 'Driver Mode', icon: Smartphone },
   { id: 'website_admin', label: 'Website & Theme', icon: Palette },
   { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'archive_management', label: 'Archive Management', icon: Archive },
 ];
 
 export const AppShell: React.FC<AppShellProps> = ({

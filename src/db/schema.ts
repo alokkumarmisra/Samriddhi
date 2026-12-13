@@ -85,9 +85,13 @@ export function initializeDatabaseSchema() {
       company_name TEXT NOT NULL DEFAULT '',
       category TEXT NOT NULL DEFAULT 'Individual',
       notes TEXT NOT NULL DEFAULT '',
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      archived_at TEXT DEFAULT NULL,
+      archived_by TEXT DEFAULT NULL,
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_customers_agency ON customers(agency_id, customer_code);
+    CREATE INDEX IF NOT EXISTS idx_customers_archived ON customers(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS drivers (
       id TEXT PRIMARY KEY,
@@ -107,8 +111,13 @@ export function initializeDatabaseSchema() {
       bank_details TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'Available',
       user_id TEXT,
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      archived_at TEXT DEFAULT NULL,
+      archived_by TEXT DEFAULT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE INDEX IF NOT EXISTS idx_drivers_archived ON drivers(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS vehicles (
       id TEXT PRIMARY KEY,
@@ -130,8 +139,14 @@ export function initializeDatabaseSchema() {
       status TEXT NOT NULL DEFAULT 'Available',
       photo_url TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      archived_at TEXT DEFAULT NULL,
+      archived_by TEXT DEFAULT NULL,
       created_at TEXT NOT NULL
     );
+
+    CREATE INDEX IF NOT EXISTS idx_vehicles_agency ON vehicles(agency_id, status);
+    CREATE INDEX IF NOT EXISTS idx_vehicles_archived ON vehicles(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS bookings (
       id TEXT PRIMARY KEY,
@@ -176,10 +191,14 @@ export function initializeDatabaseSchema() {
       remaining_balance REAL NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Confirmed',
       special_instructions TEXT NOT NULL DEFAULT '',
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      archived_at TEXT DEFAULT NULL,
+      archived_by TEXT DEFAULT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_bookings_agency ON bookings(agency_id, journey_start_date DESC);
+    CREATE INDEX IF NOT EXISTS idx_bookings_archived ON bookings(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS expenses (
       id TEXT PRIMARY KEY,
@@ -194,9 +213,13 @@ export function initializeDatabaseSchema() {
       payment_method TEXT NOT NULL,
       reference_no TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      archived_at TEXT DEFAULT NULL,
+      archived_by TEXT DEFAULT NULL,
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_expenses_agency ON expenses(agency_id, expense_date DESC);
+    CREATE INDEX IF NOT EXISTS idx_expenses_archived ON expenses(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS payments (
       id TEXT PRIMARY KEY,
@@ -209,9 +232,51 @@ export function initializeDatabaseSchema() {
       reference_no TEXT NOT NULL DEFAULT '',
       collected_by TEXT NOT NULL,
       notes TEXT NOT NULL DEFAULT '',
+      is_archived INTEGER NOT NULL DEFAULT 0,
+      archived_at TEXT DEFAULT NULL,
+      archived_by TEXT DEFAULT NULL,
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_payments_agency ON payments(agency_id, payment_date DESC);
+    CREATE INDEX IF NOT EXISTS idx_payments_archived ON payments(agency_id, is_archived);
+
+    CREATE TABLE IF NOT EXISTS record_archives (
+      id TEXT PRIMARY KEY,
+      agency_id TEXT NOT NULL REFERENCES agencies(id),
+      module TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      record_name TEXT NOT NULL,
+      archived_by TEXT NOT NULL,
+      archived_by_role TEXT NOT NULL,
+      archived_at TEXT NOT NULL,
+      archive_reason TEXT NOT NULL DEFAULT '',
+      previous_status TEXT NOT NULL DEFAULT '',
+      restored_at TEXT DEFAULT NULL,
+      restored_by TEXT DEFAULT NULL,
+      restore_reason TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_record_archives_agency_module ON record_archives(agency_id, module, archived_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_record_archives_record ON record_archives(record_id);
+
+    CREATE TABLE IF NOT EXISTS archive_audit_history (
+      id TEXT PRIMARY KEY,
+      agency_id TEXT NOT NULL REFERENCES agencies(id),
+      module TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      record_name TEXT NOT NULL,
+      action TEXT NOT NULL,
+      performed_by TEXT NOT NULL,
+      performed_by_role TEXT NOT NULL,
+      performed_at TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      previous_status TEXT NOT NULL DEFAULT '',
+      new_status TEXT NOT NULL DEFAULT '',
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_archive_audit_agency ON archive_audit_history(agency_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_archive_audit_record ON archive_audit_history(record_id, created_at DESC);
 
     CREATE TABLE IF NOT EXISTS audit_logs (
       id TEXT PRIMARY KEY,
@@ -263,6 +328,24 @@ export function initializeDatabaseSchema() {
     `ALTER TABLE drivers ADD COLUMN per_trip_rate REAL NOT NULL DEFAULT 0`,
     `ALTER TABLE drivers ADD COLUMN daily_allowance REAL NOT NULL DEFAULT 400`,
     `ALTER TABLE drivers ADD COLUMN bank_details TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE customers ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE customers ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE customers ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE drivers ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE drivers ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE drivers ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE vehicles ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE vehicles ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE vehicles ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE bookings ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE bookings ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE bookings ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE expenses ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE expenses ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE expenses ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE payments ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE payments ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE payments ADD COLUMN archived_by TEXT DEFAULT NULL`,
   ];
   for (const sql of safeMigrations) {
     try {

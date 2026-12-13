@@ -34,6 +34,7 @@ import { WebsiteAdminPanel } from './components/admin/WebsiteAdminPanel';
 import { DocumentModal } from './components/documents/DocumentModal';
 import { MobileEmulatorStudio } from './components/emulator/MobileEmulatorStudio';
 import { OfflineIndicator } from './pwa/OfflineIndicator';
+import { ArchiveManagementView } from './components/archive/ArchiveManagementView';
 
 function resolveAppModeFromUrl(): 'website' | 'app' | 'emulator' {
   const params = new URLSearchParams(window.location.search);
@@ -330,6 +331,7 @@ export default function App() {
           onRefresh={loadWorkspace}
           onOpenDocument={(booking, type) => setActiveDocument({ booking, type })}
           onConvertedToTrip={() => setActiveSection('trips')}
+          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -363,6 +365,7 @@ export default function App() {
             setAutoOpenBooking(true);
             setActiveSection('bookings');
           }}
+          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -374,6 +377,7 @@ export default function App() {
           bookings={workspace.bookings}
           expenses={workspace.expenses}
           onRefresh={loadWorkspace}
+          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -383,6 +387,7 @@ export default function App() {
           trips={workspace.trips}
           driverPayments={workspace.driver_payments}
           onRefresh={loadWorkspace}
+          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -471,6 +476,10 @@ export default function App() {
           onWebsiteConfigSaved={setWebsiteConfig}
           onOpenPublicWebsite={backToWebsite}
         />
+      )}
+
+      {effectiveSection === 'archive_management' && (
+        <ArchiveManagementView onRefresh={loadWorkspace} />
       )}
 
       {activeDocument && (

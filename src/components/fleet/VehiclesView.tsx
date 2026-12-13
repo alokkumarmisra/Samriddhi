@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Car, Plus, Wrench, X } from 'lucide-react';
+import { Archive, Car, Plus, Wrench, X } from 'lucide-react';
 import type { Booking, Driver, Expense, Vehicle, VehicleMaintenance } from '../../types/tms';
 import { getExpiryStatus } from '../../utils/calculations';
 import { formatINDate, formatINR } from '../../utils/formatters';
@@ -12,6 +12,7 @@ interface VehiclesViewProps {
   bookings: Booking[];
   expenses: Expense[];
   onRefresh: () => Promise<void>;
+  canArchive?: boolean;
 }
 
 const DEFAULT_CATEGORIES = [
@@ -33,12 +34,15 @@ export const VehiclesView: React.FC<VehiclesViewProps> = ({
   bookings,
   expenses,
   onRefresh,
+  canArchive = false,
 }) => {
   const [tab, setTab] = useState<'fleet' | 'calendar' | 'maintenance'>('fleet');
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [mntVehicle, setMntVehicle] = useState<Vehicle | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState('');
 
   const [form, setForm] = useState({
     registration_number: '',
@@ -119,6 +123,21 @@ export const VehiclesView: React.FC<VehiclesViewProps> = ({
     }
   };
 
+  const handleArchive = async (vehicle: Vehicle) => {
+    if (!canArchive) return;
+    if (!window.confirm('Are you sure you want to archive this vehicle?')) return;
+    setArchivingId(vehicle.id);
+    setArchiveError('');
+    try {
+      await tmsApi.archiveVehicle(vehicle.id);
+      await onRefresh();
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Failed to archive vehicle.');
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
   const handleAddMaintenance = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mntVehicle) return;
@@ -184,6 +203,21 @@ export const VehiclesView: React.FC<VehiclesViewProps> = ({
         >
           <Plus className="w-3.5 h-3.5" /> Add Vehicle
         </button>
+        {canArchive && (
+          <button
+            type="button"
+            onClick={() => handleArchive(mntVehicle!)}
+            disabled={archivingId === mntVehicle?.id || Boolean(mntVehicle?.is_archived)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white whitespace-nowrap"
+          >
+            {archivingId === mntVehicle?.id ? (
+              <Archive className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Archive className="w-3.5 h-3.5" />
+            )}
+            Archive
+          </button>
+        )}
       </div>
 
       {/* TAB 1: Fleet Cards with Profitability & Document Expiry */}
@@ -381,6 +415,7 @@ export const VehiclesView: React.FC<VehiclesViewProps> = ({
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
+            {archiveError && <p className="text-xs text-red-600">{archiveError}</p>}
             <form onSubmit={handleAddVehicle} className="space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

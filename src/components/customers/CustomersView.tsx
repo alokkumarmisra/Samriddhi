@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Plus, Search, X } from 'lucide-react';
+import { Archive, CalendarPlus, Plus, Search, X, Trash2 } from 'lucide-react';
 import type { Booking, Customer, CustomerPayment } from '../../types/tms';
 import { calculateNetCustomerReceived } from '../../utils/calculations';
 import { formatINDate, formatINR, formatIndianMobile } from '../../utils/formatters';
@@ -13,6 +13,7 @@ interface CustomersViewProps {
   onConsumeAutoOpen?: () => void;
   onRefresh: () => Promise<void>;
   onRepeatBooking: (customer: Customer) => void;
+  canArchive?: boolean;
 }
 
 export const CustomersView: React.FC<CustomersViewProps> = ({
@@ -23,12 +24,15 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   onConsumeAutoOpen,
   onRefresh,
   onRepeatBooking,
+  canArchive = false,
 }) => {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(customers[0]?.id || null);
   const [modalOpen, setModalOpen] = useState(Boolean(autoOpenModal));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState('');
 
   const [form, setForm] = useState({
     full_name: '',
@@ -101,6 +105,22 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
       setError(err instanceof Error ? err.message : 'Failed to create customer.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleArchive = async (customer: Customer) => {
+    if (!canArchive) return;
+    if (!window.confirm('Are you sure you want to archive this customer?')) return;
+    setArchivingId(customer.id);
+    setArchiveError('');
+    try {
+      await tmsApi.archiveCustomer(customer.id);
+      await onRefresh();
+      setSelectedId((prev) => (prev === customer.id ? null : prev));
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Failed to archive customer.');
+    } finally {
+      setArchivingId(null);
     }
   };
 
@@ -194,6 +214,24 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                 >
                   <CalendarPlus className="w-3.5 h-3.5" /> Repeat Booking
                 </button>
+                {canArchive && (
+                  <button
+                    type="button"
+                    onClick={() => handleArchive(selectedCustomer!)}
+                    disabled={
+                      archivingId === selectedCustomer?.id ||
+                      Boolean(selectedCustomer?.is_archived)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white whitespace-nowrap shrink-0"
+                  >
+                    {archivingId === selectedCustomer?.id ? (
+                      <Archive className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Archive className="w-3.5 h-3.5" />
+                    )}
+                    Archive
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -290,6 +328,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
+            {archiveError && <p className="text-xs text-red-600">{archiveError}</p>}
             <form onSubmit={handleSave} className="space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

@@ -1,6 +1,10 @@
 import type {
   AdvanceBooking,
   AgencySettings,
+  ArchiveAuditEntry,
+  ArchiveRecord,
+  ArchiveRecordsResponse,
+  ArchiveAuditResponse,
   AuditLog,
   AuthUser,
   BalanceSheetEntry,
@@ -313,6 +317,108 @@ export const tmsApi = {
 
   deleteAdvanceBooking: (id: string) =>
     apiFetch<{ ok: boolean }>(`/api/advance-bookings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  // Archive Management APIs
+  getArchiveRecords: (params?: {
+    module?: string;
+    search?: string;
+    archived_by?: string;
+    page?: number;
+    page_size?: number;
+  }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.module) searchParams.set('module', params.module);
+    if (params?.search) searchParams.set('search', params.search);
+    if (params?.archived_by) searchParams.set('archived_by', params.archived_by);
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.page_size) searchParams.set('page_size', String(params.page_size));
+    return apiFetch<ArchiveRecordsResponse>(`/api/archive/records?${searchParams.toString()}`);
+  },
+
+  getArchiveRecord: (id: string) =>
+    apiFetch<{ archive: ArchiveRecord; original_data: Record<string, unknown> | null; history: ArchiveAuditEntry[] }>(`/api/archive/records/${encodeURIComponent(id)}`),
+
+  restoreArchiveRecord: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string; module: string }>(`/api/archive/records/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  getArchiveAudit: (params?: {
+    module?: string;
+    action?: string;
+    user?: string;
+    page?: number;
+    page_size?: number;
+  }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.module) searchParams.set('module', params.module);
+    if (params?.action) searchParams.set('action', params.action);
+    if (params?.user) searchParams.set('user', params.user);
+    if (params?.page) searchParams.set('page', String(params.page));
+    if (params?.page_size) searchParams.set('page_size', String(params.page_size));
+    return apiFetch<ArchiveAuditResponse>(`/api/archive/audit?${searchParams.toString()}`);
+  },
+
+  archiveCustomer: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/customers/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  archiveDriver: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/drivers/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  archiveVehicle: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/vehicles/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  archiveBooking: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/bookings/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  archiveTrip: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/trips/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  archiveExpense: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/expenses/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  archiveCustomerPayment: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/payments/customer/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  archiveDriverPayment: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/payments/driver/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  archiveDocument: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/documents/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
+
+  archiveAdvanceBooking: (id: string, reason?: string) =>
+    apiFetch<{ ok: boolean; message: string; record_id: string }>(`/api/advance-bookings/${encodeURIComponent(id)}/archive`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason: reason || '' }),
+    }),
 
   importThreeSheetWorkbook: (payload: {
     mode: 'merge' | 'replace';

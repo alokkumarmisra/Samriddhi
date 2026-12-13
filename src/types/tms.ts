@@ -20,7 +20,8 @@ export type NavSection =
   | 'reports'
   | 'driver_mode'
   | 'website_admin'
-  | 'settings';
+  | 'settings'
+  | 'archive_management';
 
 export type BookingCategory =
   | 'One Way'
@@ -115,6 +116,9 @@ export interface Customer {
   category: 'Individual' | 'Corporate' | 'Travel Agent' | 'VIP';
   notes: string;
   created_at: string;
+  is_archived?: number;
+  archived_at?: string | null;
+  archived_by?: string | null;
 }
 
 export interface Vehicle {
@@ -138,6 +142,9 @@ export interface Vehicle {
   photo_url: string;
   notes: string;
   created_at: string;
+  is_archived?: number;
+  archived_at?: string | null;
+  archived_by?: string | null;
 }
 
 export interface VehicleMaintenance {
@@ -174,6 +181,9 @@ export interface Driver {
   bank_details: string;
   status: 'Available' | 'On Trip' | 'On Leave' | 'Inactive';
   created_at: string;
+  is_archived?: number;
+  archived_at?: string | null;
+  archived_by?: string | null;
 }
 
 export interface BookingStop {
@@ -228,6 +238,9 @@ export interface Booking {
   special_instructions: string;
   created_at: string;
   updated_at: string;
+  is_archived?: number;
+  archived_at?: string | null;
+  archived_by?: string | null;
 }
 
 export interface Trip {
@@ -424,6 +437,57 @@ export interface DevEmailMessage {
   created_at: string;
 }
 
+export interface ArchiveRecord {
+  id: string;
+  module: string;
+  record_id: string;
+  record_name: string;
+  archived_by: string;
+  archived_by_role: string;
+  archived_at: string;
+  archive_reason: string;
+  previous_status: string;
+  restored_at: string | null;
+  restored_by: string | null;
+  restore_reason: string;
+  created_at: string;
+  archived_by_name?: string;
+  restored_by_name?: string;
+}
+
+export interface ArchiveAuditEntry {
+  id: string;
+  module: string;
+  record_id: string;
+  record_name: string;
+  action: 'ARCHIVED' | 'RESTORED';
+  performed_by: string;
+  performed_by_role: string;
+  performed_at: string;
+  reason: string;
+  previous_status: string;
+  new_status: string;
+  details: string;
+  created_at: string;
+  performed_by_name?: string;
+}
+
+export interface ArchiveRecordsResponse {
+  records: ArchiveRecord[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface ArchiveAuditResponse {
+  logs: ArchiveAuditEntry[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
 export const ROLE_LABELS: Record<UserRole, string> = {
   owner: 'Owner / Super Admin',
   admin: 'Administrator',
@@ -449,6 +513,7 @@ export const ROLE_NAV_ACCESS: Record<UserRole, NavSection[]> = {
     'driver_mode',
     'website_admin',
     'settings',
+    'archive_management',
   ],
   admin: [
     'dashboard',
@@ -464,6 +529,7 @@ export const ROLE_NAV_ACCESS: Record<UserRole, NavSection[]> = {
     'reports',
     'website_admin',
     'settings',
+    'archive_management',
   ],
   booking_manager: ['dashboard', 'bookings', 'advance_bookings', 'customers', 'trips', 'reports'],
   accountant: ['dashboard', 'balance_sheet', 'expenses', 'accounts', 'reports'],

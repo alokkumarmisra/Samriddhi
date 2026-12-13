@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Archive, Plus, X } from 'lucide-react';
 import type { Driver, DriverPayment, Trip } from '../../types/tms';
 import { getExpiryStatus } from '../../utils/calculations';
 import { formatINDate, formatINR, formatIndianMobile } from '../../utils/formatters';
@@ -10,6 +10,7 @@ interface DriversViewProps {
   trips: Trip[];
   driverPayments: DriverPayment[];
   onRefresh: () => Promise<void>;
+  canArchive?: boolean;
 }
 
 export const DriversView: React.FC<DriversViewProps> = ({
@@ -17,11 +18,14 @@ export const DriversView: React.FC<DriversViewProps> = ({
   trips,
   driverPayments,
   onRefresh,
+  canArchive = false,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(drivers[0]?.id || null);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState('');
 
   const [form, setForm] = useState({
     full_name: '',
@@ -72,6 +76,22 @@ export const DriversView: React.FC<DriversViewProps> = ({
     }
   };
 
+  const handleArchive = async (driver: Driver) => {
+    if (!canArchive) return;
+    if (!window.confirm('Are you sure you want to archive this driver?')) return;
+    setArchivingId(driver.id);
+    setArchiveError('');
+    try {
+      await tmsApi.archiveDriver(driver.id);
+      await onRefresh();
+      setSelectedId((prev) => (prev === driver.id ? null : prev));
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Failed to archive driver.');
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
@@ -85,6 +105,21 @@ export const DriversView: React.FC<DriversViewProps> = ({
         >
           <Plus className="w-3.5 h-3.5" /> Add Driver
         </button>
+        {canArchive && (
+          <button
+            type="button"
+            onClick={() => handleArchive(selected!)}
+            disabled={archivingId === selected?.id || Boolean(selected?.is_archived)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white"
+          >
+            {archivingId === selected?.id ? (
+              <Archive className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Archive className="w-3.5 h-3.5" />
+            )}
+            Archive
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -207,6 +242,7 @@ export const DriversView: React.FC<DriversViewProps> = ({
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
+            {archiveError && <p className="text-xs text-red-600">{archiveError}</p>}
             <form onSubmit={handleCreate} className="space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>

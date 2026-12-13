@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Archive,
   FileText,
   MapPin,
   MessageCircle,
@@ -40,6 +41,7 @@ interface BookingsViewProps {
   onRefresh: () => Promise<void>;
   onOpenDocument: (booking: Booking, type: 'quotation' | 'invoice') => void;
   onConvertedToTrip: () => void;
+  canArchive?: boolean;
 }
 
 const BOOKING_CATEGORIES: BookingCategory[] = [
@@ -89,6 +91,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
   onRefresh,
   onOpenDocument,
   onConvertedToTrip,
+  canArchive = false,
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
@@ -106,6 +109,8 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
   const [estimating, setEstimating] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState('');
 
   const today = new Date().toISOString().slice(0, 10);
 
@@ -361,6 +366,21 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
     }
   };
 
+  const handleArchive = async (booking: Booking) => {
+    if (!canArchive) return;
+    if (!window.confirm('Are you sure you want to archive this booking?')) return;
+    setArchivingId(booking.id);
+    setArchiveError('');
+    try {
+      await tmsApi.archiveBooking(booking.id);
+      await onRefresh();
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Failed to archive booking.');
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
   const handleStatusChange = async (b: Booking, nextStatus: BookingStatus) => {
     setPinnedIds((prev) => (prev.includes(b.id) ? prev : [...prev, b.id]));
     setOptimisticStatuses((prev) => ({ ...prev, [b.id]: nextStatus }));
@@ -525,6 +545,14 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
           </button>
         </div>
       )}
+      {archiveError && (
+        <div className="px-4 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-center justify-between">
+          <span>{archiveError}</span>
+          <button type="button" onClick={() => setArchiveError('')} aria-label="Dismiss error">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Mobile Responsive Booking Cards */}
       <div className="md:hidden space-y-3">
@@ -590,6 +618,20 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                   >
                     Edit
                   </button>
+                  {canArchive && !b.is_archived && (
+                    <button
+                      type="button"
+                      onClick={() => handleArchive(b)}
+                      disabled={archivingId === b.id}
+                      className="px-2.5 py-1 rounded border border-red-200 dark:border-red-800 font-medium text-red-600 dark:text-red-400"
+                    >
+                      {archivingId === b.id ? (
+                        <Archive className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Archive className="w-3 h-3" />
+                      )}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => handleConvertToTrip(b)}
@@ -712,6 +754,20 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                         >
                           Edit
                         </button>
+                        {canArchive && !b.is_archived && (
+                          <button
+                            type="button"
+                            onClick={() => handleArchive(b)}
+                            disabled={archivingId === b.id}
+                            className="px-2.5 py-1 rounded border border-red-200 dark:border-red-800 font-medium text-red-600 dark:text-red-400"
+                          >
+                            {archivingId === b.id ? (
+                              <Archive className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Archive className="w-3 h-3" />
+                            )}
+                          </button>
+                        )}
                         {b.status !== 'Cancelled' && (
                           <button
                             type="button"

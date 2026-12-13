@@ -111,9 +111,13 @@ db.exec(`
     company_name TEXT NOT NULL DEFAULT '',
     category TEXT NOT NULL DEFAULT 'Individual',
     notes TEXT NOT NULL DEFAULT '',
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL,
     created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_customers_agency ON customers(agency_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_customers_archived ON customers(agency_id, is_archived);
 
   CREATE TABLE IF NOT EXISTS drivers (
     id TEXT PRIMARY KEY,
@@ -134,9 +138,13 @@ db.exec(`
     daily_allowance REAL NOT NULL DEFAULT 400,
     bank_details TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'Available',
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_drivers_agency ON drivers(agency_id, status);
+  CREATE INDEX IF NOT EXISTS idx_drivers_archived ON drivers(agency_id, is_archived);
 
   CREATE TABLE IF NOT EXISTS vehicles (
     id TEXT PRIMARY KEY,
@@ -158,9 +166,13 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'Available',
     photo_url TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_vehicles_agency ON vehicles(agency_id, status);
+  CREATE INDEX IF NOT EXISTS idx_vehicles_archived ON vehicles(agency_id, is_archived);
 
   CREATE TABLE IF NOT EXISTS vehicle_maintenance (
     id TEXT PRIMARY KEY,
@@ -219,9 +231,13 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'Enquiry',
     special_instructions TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_bookings_agency_status ON bookings(agency_id, status, journey_start_date DESC);
+  CREATE INDEX IF NOT EXISTS idx_bookings_archived ON bookings(agency_id, is_archived);
 
   CREATE TABLE IF NOT EXISTS trips (
     id TEXT PRIMARY KEY,
@@ -251,9 +267,13 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'Scheduled',
     notes TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_trips_driver ON trips(agency_id, driver_id, status);
+  CREATE INDEX IF NOT EXISTS idx_trips_archived ON trips(agency_id, is_archived);
 
   CREATE TABLE IF NOT EXISTS expenses (
     id TEXT PRIMARY KEY,
@@ -272,9 +292,13 @@ db.exec(`
     receipt_name TEXT NOT NULL DEFAULT '',
     created_by TEXT NOT NULL,
     idempotency_key TEXT UNIQUE,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_expenses_agency ON expenses(agency_id, expense_date DESC);
+  CREATE INDEX IF NOT EXISTS idx_expenses_archived ON expenses(agency_id, is_archived);
 
   CREATE TABLE IF NOT EXISTS customer_payments (
     id TEXT PRIMARY KEY,
@@ -289,9 +313,13 @@ db.exec(`
     reference_no TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
     created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_cust_payments_booking ON customer_payments(booking_id);
+  CREATE INDEX IF NOT EXISTS idx_cust_payments_archived ON customer_payments(agency_id, is_archived);
 
   CREATE TABLE IF NOT EXISTS driver_payments (
     id TEXT PRIMARY KEY,
@@ -306,7 +334,10 @@ db.exec(`
     reference_no TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
     created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL
   );
 
   CREATE TABLE IF NOT EXISTS documents (
@@ -322,7 +353,10 @@ db.exec(`
     gst_amount REAL NOT NULL,
     total_amount REAL NOT NULL,
     status TEXT NOT NULL DEFAULT 'Sent',
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL
   );
 
   CREATE TABLE IF NOT EXISTS balance_sheet_entries (
@@ -365,9 +399,13 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'Confirmed',
     notes TEXT NOT NULL DEFAULT '',
     converted_booking_id TEXT REFERENCES bookings(id) ON DELETE SET NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    archived_at TEXT DEFAULT NULL,
+    archived_by TEXT DEFAULT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_advance_bookings_agency ON advance_bookings(agency_id, travel_date DESC);
+  CREATE INDEX IF NOT EXISTS idx_advance_bookings_archived ON advance_bookings(agency_id, is_archived);
 
   CREATE TABLE IF NOT EXISTS audit_logs (
     id TEXT PRIMARY KEY,
@@ -390,6 +428,44 @@ db.exec(`
     site_meta_json TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS record_archives (
+    id TEXT PRIMARY KEY,
+    agency_id TEXT NOT NULL REFERENCES agencies(id),
+    module TEXT NOT NULL,
+    record_id TEXT NOT NULL,
+    record_name TEXT NOT NULL,
+    archived_by TEXT NOT NULL,
+    archived_by_role TEXT NOT NULL,
+    archived_at TEXT NOT NULL,
+    archive_reason TEXT NOT NULL DEFAULT '',
+    previous_status TEXT NOT NULL DEFAULT '',
+    restored_at TEXT DEFAULT NULL,
+    restored_by TEXT DEFAULT NULL,
+    restore_reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_record_archives_agency_module ON record_archives(agency_id, module, archived_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_record_archives_record ON record_archives(record_id);
+
+  CREATE TABLE IF NOT EXISTS archive_audit_history (
+    id TEXT PRIMARY KEY,
+    agency_id TEXT NOT NULL REFERENCES agencies(id),
+    module TEXT NOT NULL,
+    record_id TEXT NOT NULL,
+    record_name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    performed_by TEXT NOT NULL,
+    performed_by_role TEXT NOT NULL,
+    performed_at TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    previous_status TEXT NOT NULL DEFAULT '',
+    new_status TEXT NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_archive_audit_agency ON archive_audit_history(agency_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_archive_audit_record ON archive_audit_history(record_id, created_at DESC);
 `);
 
 // ---------------------------------------------------------------------------
@@ -1622,10 +1698,536 @@ app.get('/api/admin/backup', authenticate, requireRoles('owner'), (req: AuthedRe
 });
 
 // ---------------------------------------------------------------------------
+// 8B. ARCHIVE & RESTORE MANAGEMENT (Owner + Admin only)
+// ---------------------------------------------------------------------------
+
+/**
+ * Helper: Record an archive/restore event in the append-only audit history.
+ */
+function writeArchiveAudit(
+  agencyId: string,
+  module: string,
+  recordId: string,
+  recordName: string,
+  action: 'ARCHIVED' | 'RESTORED',
+  performedBy: string,
+  performedByRole: string,
+  reason: string,
+  previousStatus: string,
+  newStatus: string,
+  details: string
+) {
+  db.prepare(
+    `INSERT INTO archive_audit_history (id, agency_id, module, record_id, record_name, action, performed_by, performed_by_role, performed_at, reason, previous_status, new_status, details, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    newId('archaud'),
+    agencyId,
+    module,
+    recordId,
+    recordName,
+    action,
+    performedBy,
+    performedByRole,
+    nowIso(),
+    reason,
+    previousStatus,
+    newStatus,
+    details,
+    nowIso()
+  );
+}
+
+/**
+ * Helper: Get record name for a given module and record ID.
+ */
+function getRecordName(module: string, recordId: string, agencyId: string): string {
+  try {
+    switch (module) {
+      case 'customers':
+        return (db.prepare('SELECT full_name FROM customers WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { full_name: string })?.full_name || recordId;
+      case 'drivers':
+        return (db.prepare('SELECT full_name FROM drivers WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { full_name: string })?.full_name || recordId;
+      case 'vehicles':
+        return (db.prepare('SELECT vehicle_name FROM vehicles WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { vehicle_name: string })?.vehicle_name || recordId;
+      case 'bookings':
+        return (db.prepare('SELECT booking_number FROM bookings WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { booking_number: string })?.booking_number || recordId;
+      case 'trips':
+        return (db.prepare('SELECT trip_number FROM trips WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { trip_number: string })?.trip_number || recordId;
+      case 'expenses':
+        return (db.prepare('SELECT description FROM expenses WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { description: string })?.description || recordId;
+      case 'customer_payments':
+        return (db.prepare('SELECT receipt_number FROM customer_payments WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { receipt_number: string })?.receipt_number || recordId;
+      case 'driver_payments':
+        return (db.prepare('SELECT voucher_number FROM driver_payments WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { voucher_number: string })?.voucher_number || recordId;
+      case 'documents':
+        return (db.prepare('SELECT doc_number FROM documents WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { doc_number: string })?.doc_number || recordId;
+      case 'advance_bookings':
+        return (db.prepare('SELECT advance_ref FROM advance_bookings WHERE id = ? AND agency_id = ?').get(recordId, agencyId) as { advance_ref: string })?.advance_ref || recordId;
+      default:
+        return recordId;
+    }
+  } catch {
+    return recordId;
+  }
+}
+
+/**
+ * Helper: Check dependencies before archiving. Returns warning message if dependencies exist.
+ */
+function checkArchiveDependencies(module: string, recordId: string, agencyId: string): { hasDependencies: boolean; warning: string; details: string[] } {
+  try {
+    switch (module) {
+      case 'customers': {
+        const activeBookings = db
+          .prepare(`SELECT id, booking_number, status, journey_start_date FROM bookings WHERE customer_id = ? AND agency_id = ? AND status NOT IN ('Cancelled', 'Completed') ORDER BY journey_start_date ASC`)
+          .all(recordId, agencyId) as Array<{ id: string; booking_number: string; status: string; journey_start_date: string }>;
+        if (activeBookings.length > 0) {
+          const details = activeBookings.map((b) => `  • ${b.booking_number} (status: ${b.status}, journey: ${b.journey_start_date})`);
+          return {
+            hasDependencies: true,
+            warning: `This customer has ${activeBookings.length} active/upcoming booking(s). Archiving will not cancel or modify these bookings.`,
+            details,
+          };
+        }
+        return { hasDependencies: false, warning: '', details: [] };
+      }
+      case 'drivers': {
+        const activeTrips = db
+          .prepare(`SELECT id, trip_number, status FROM trips WHERE driver_id = ? AND agency_id = ? AND status NOT IN ('Completed', 'Cancelled') ORDER BY created_at DESC`)
+          .all(recordId, agencyId) as Array<{ id: string; trip_number: string; status: string }>;
+        if (activeTrips.length > 0) {
+          const details = activeTrips.map((t) => `  • ${t.trip_number} (status: ${t.status})`);
+          return {
+            hasDependencies: true,
+            warning: `This driver is associated with ${activeTrips.length} active trip(s). Archiving will not cancel, reassign, or modify these trips.`,
+            details,
+          };
+        }
+        return { hasDependencies: false, warning: '', details: [] };
+      }
+      case 'vehicles': {
+        const activeBookings = db
+          .prepare(`SELECT id, booking_number, status, journey_start_date FROM bookings WHERE assigned_vehicle_id = ? AND agency_id = ? AND status NOT IN ('Cancelled', 'Completed') ORDER BY journey_start_date ASC`)
+          .all(recordId, agencyId) as Array<{ id: string; booking_number: string; status: string; journey_start_date: string }>;
+        if (activeBookings.length > 0) {
+          const details = activeBookings.map((b) => `  • ${b.booking_number} (status: ${b.status}, journey: ${b.journey_start_date})`);
+          return {
+            hasDependencies: true,
+            warning: `This vehicle has ${activeBookings.length} active/upcoming booking(s). Archiving will not cancel or modify these bookings.`,
+            details,
+          };
+        }
+        return { hasDependencies: false, warning: '', details: [] };
+      }
+      default:
+        return { hasDependencies: false, warning: '', details: [] };
+    }
+  } catch {
+    return { hasDependencies: false, warning: '', details: [] };
+  }
+}
+
+// GET /api/archive/records — List all archived records (Owner + Admin)
+app.get('/api/archive/records', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  try {
+    const agencyId = req.user!.agency_id;
+    const moduleFilter = String(req.query.module || '').trim();
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const archivedBy = String(req.query.archived_by || '').trim();
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(req.query.page_size) || 20));
+    const offset = (page - 1) * pageSize;
+
+    let where = 'WHERE agency_id = ?';
+    const params: Array<string | number> = [agencyId];
+
+    if (moduleFilter) {
+      where += ' AND module = ?';
+      params.push(moduleFilter);
+    }
+    if (archivedBy) {
+      where += ' AND archived_by = ?';
+      params.push(archivedBy);
+    }
+
+    const countRow = db
+      .prepare(`SELECT COUNT(*) as cnt FROM record_archives ${where}`)
+      .get(...params) as { cnt: number };
+    const total = countRow.cnt;
+
+    let query = `
+      SELECT id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, restored_at, restored_by, restore_reason, created_at
+      FROM record_archives ${where}
+      ORDER BY archived_at DESC
+      LIMIT ? OFFSET ?
+    `;
+    const rows = db.prepare(query).all(...params, pageSize, offset) as Array<{
+      id: string;
+      module: string;
+      record_id: string;
+      record_name: string;
+      archived_by: string;
+      archived_by_role: string;
+      archived_at: string;
+      archive_reason: string;
+      previous_status: string;
+      restored_at: string | null;
+      restored_by: string | null;
+      restore_reason: string;
+      created_at: string;
+    }>;
+
+    // Enrich with archived user name
+    const enriched = rows.map((r) => {
+      const archivedByUser = db
+        .prepare('SELECT full_name, email FROM users WHERE id = ?')
+        .get(r.archived_by) as { full_name: string; email: string } | undefined;
+      return {
+        ...r,
+        archived_by_name: archivedByUser ? `${archivedByUser.full_name} (${archivedByUser.email})` : r.archived_by,
+        restored_by_name: r.restored_by
+          ? (() => {
+              const u = db.prepare('SELECT full_name, email FROM users WHERE id = ?').get(r.restored_by) as { full_name: string; email: string } | undefined;
+              return u ? `${u.full_name} (${u.email})` : r.restored_by;
+            })()
+          : null,
+      };
+    });
+
+    let filtered = enriched;
+    if (search) {
+      filtered = filtered.filter(
+        (r) =>
+          r.record_name.toLowerCase().includes(search) ||
+          r.record_id.toLowerCase().includes(search) ||
+          r.module.toLowerCase().includes(search) ||
+          r.archived_by_name.toLowerCase().includes(search)
+      );
+    }
+
+    res.json({
+      records: filtered.slice(offset, offset + pageSize),
+      total: filtered.length,
+      page,
+      page_size: pageSize,
+      total_pages: Math.ceil(filtered.length / pageSize),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load archived records.' });
+  }
+});
+
+// GET /api/archive/records/:id — View specific archived record (Owner + Admin)
+app.get('/api/archive/records/:id', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  try {
+    const archiveId = req.params.id;
+    const agencyId = req.user!.agency_id;
+
+    const archiveRow = db
+      .prepare('SELECT * FROM record_archives WHERE id = ? AND agency_id = ?')
+      .get(archiveId, agencyId) as {
+        id: string;
+        module: string;
+        record_id: string;
+        record_name: string;
+        archived_by: string;
+        archived_by_role: string;
+        archived_at: string;
+        archive_reason: string;
+        previous_status: string;
+        restored_at: string | null;
+        restored_by: string | null;
+        restore_reason: string;
+        created_at: string;
+      } | undefined;
+
+    if (!archiveRow) {
+      res.status(404).json({ error: 'Archived record not found.' });
+      return;
+    }
+
+    // Fetch original record data from its module table
+    let originalData: Record<string, unknown> | null = null;
+    try {
+      switch (archiveRow.module) {
+        case 'customers':
+          originalData = db.prepare('SELECT * FROM customers WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+        case 'drivers':
+          originalData = db.prepare('SELECT * FROM drivers WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+        case 'vehicles':
+          originalData = db.prepare('SELECT * FROM vehicles WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+        case 'bookings':
+          originalData = db.prepare('SELECT * FROM bookings WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+        case 'trips':
+          originalData = db.prepare('SELECT * FROM trips WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+        case 'expenses':
+          originalData = db.prepare('SELECT * FROM expenses WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+        case 'customer_payments':
+          originalData = db.prepare('SELECT * FROM customer_payments WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+        case 'driver_payments':
+          originalData = db.prepare('SELECT * FROM driver_payments WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+        case 'documents':
+          originalData = db.prepare('SELECT * FROM documents WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+        case 'advance_bookings':
+          originalData = db.prepare('SELECT * FROM advance_bookings WHERE id = ? AND agency_id = ?').get(archiveRow.record_id, agencyId) as Record<string, unknown>;
+          break;
+      }
+    } catch {
+      // Original record may have been modified; still show archive metadata
+    }
+
+    // Get archive/audit history for this record
+    const history = db
+      .prepare(
+        `SELECT action, performed_by, performed_by_role, performed_at, reason, previous_status, new_status, details, created_at
+         FROM archive_audit_history
+         WHERE record_id = ? AND agency_id = ?
+         ORDER BY performed_at ASC`
+      )
+      .all(archiveRow.record_id, agencyId) as Array<{
+        action: string;
+        performed_by: string;
+        performed_by_role: string;
+        performed_at: string;
+        reason: string;
+        previous_status: string;
+        new_status: string;
+        details: string;
+        created_at: string;
+      }>;
+
+    // Enrich history with user names
+    const enrichedHistory = history.map((h) => {
+      const u = db.prepare('SELECT full_name, email FROM users WHERE id = ?').get(h.performed_by) as { full_name: string; email: string } | undefined;
+      return { ...h, performed_by_name: u ? `${u.full_name} (${u.email})` : h.performed_by };
+    });
+
+    const archivedByUser = db
+      .prepare('SELECT full_name, email FROM users WHERE id = ?')
+      .get(archiveRow.archived_by) as { full_name: string; email: string } | undefined;
+
+    res.json({
+      archive: {
+        ...archiveRow,
+        archived_by_name: archivedByUser ? `${archivedByUser.full_name} (${archivedByUser.email})` : archiveRow.archived_by,
+        restored_by_name: archiveRow.restored_by
+          ? (() => {
+              const u = db.prepare('SELECT full_name, email FROM users WHERE id = ?').get(archiveRow.restored_by) as { full_name: string; email: string } | undefined;
+              return u ? `${u.full_name} (${u.email})` : archiveRow.restored_by;
+            })()
+          : null,
+      },
+      original_data: originalData,
+      history: enrichedHistory,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load archived record.' });
+  }
+});
+
+// POST /api/archive/records/:id/restore — Restore an archived record (Owner + Admin)
+app.post('/api/archive/records/:id/restore', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const archiveId = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const archiveRow = db
+      .prepare('SELECT * FROM record_archives WHERE id = ? AND agency_id = ? AND restored_at IS NULL')
+      .get(archiveId, agencyId) as {
+        id: string;
+        module: string;
+        record_id: string;
+        record_name: string;
+        archived_by: string;
+        archived_by_role: string;
+        archived_at: string;
+        archive_reason: string;
+        previous_status: string;
+        created_at: string;
+      } | undefined;
+
+    if (!archiveRow) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Archived record not found or already restored.' });
+      return;
+    }
+
+    // Check for duplicate unique constraints before restoring
+    if (archiveRow.module === 'customers') {
+      const existing = db
+        .prepare('SELECT id FROM customers WHERE mobile = ? AND agency_id = ? AND id != ? AND is_archived = 0')
+        .get(
+          db.prepare('SELECT mobile FROM customers WHERE id = ?').get(archiveRow.record_id) as { mobile: string },
+          agencyId,
+          archiveRow.record_id
+        );
+      if (existing) {
+        db.exec('ROLLBACK');
+        res.status(409).json({ error: 'Cannot restore: a customer with the same mobile number already exists.' });
+        return;
+      }
+    } else if (archiveRow.module === 'drivers') {
+      const existing = db
+        .prepare('SELECT id FROM drivers WHERE mobile = ? AND agency_id = ? AND id != ? AND is_archived = 0')
+        .get(
+          db.prepare('SELECT mobile FROM drivers WHERE id = ?').get(archiveRow.record_id) as { mobile: string },
+          agencyId,
+          archiveRow.record_id
+        );
+      if (existing) {
+        db.exec('ROLLBACK');
+        res.status(409).json({ error: 'Cannot restore: a driver with the same mobile number already exists.' });
+        return;
+      }
+    } else if (archiveRow.module === 'vehicles') {
+      const existing = db
+        .prepare('SELECT id FROM vehicles WHERE registration_number = ? AND agency_id = ? AND id != ? AND is_archived = 0')
+        .get(
+          db.prepare('SELECT registration_number FROM vehicles WHERE id = ?').get(archiveRow.record_id) as { registration_number: string },
+          agencyId,
+          archiveRow.record_id
+        );
+      if (existing) {
+        db.exec('ROLLBACK');
+        res.status(409).json({ error: 'Cannot restore: a vehicle with the same registration number already exists.' });
+        return;
+      }
+    }
+
+    // Restore: unarchive the record
+    db.prepare(
+      `UPDATE ${archiveRow.module} SET is_archived = 0, archived_at = NULL, archived_by = NULL WHERE id = ? AND agency_id = ?`
+    ).run(archiveRow.record_id, agencyId);
+
+    // Update archive metadata
+    db.prepare(
+      `UPDATE record_archives SET restored_at = ?, restored_by = ?, restore_reason = ? WHERE id = ?`
+    ).run(nowIso(), performedBy, reason, archiveId);
+
+    // Write archive audit history (append-only)
+    writeArchiveAudit(
+      agencyId,
+      archiveRow.module,
+      archiveRow.record_id,
+      archiveRow.record_name,
+      'RESTORED',
+      performedBy,
+      performedByRole,
+      reason,
+      'archived',
+      'active',
+      `Record restored from archive. Reason: ${reason || 'none provided'}`
+    );
+
+    writeAudit(
+      agencyId,
+      req.user!.email,
+      req.user!.role,
+      'RECORD_RESTORED',
+      archiveRow.module,
+      archiveRow.record_id,
+      `Restored ${archiveRow.module} record ${archiveRow.record_name} from archive`
+    );
+
+    db.exec('COMMIT');
+    res.json({ ok: true, message: 'Record successfully restored from archive.', record_id: archiveRow.record_id, module: archiveRow.module });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to restore record.' });
+  }
+});
+
+// GET /api/archive/audit — Archive/restore audit history (Owner + Admin)
+app.get('/api/archive/audit', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  try {
+    const agencyId = req.user!.agency_id;
+    const moduleFilter = String(req.query.module || '').trim();
+    const actionFilter = String(req.query.action || '').trim();
+    const userFilter = String(req.query.user || '').trim();
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(req.query.page_size) || 50));
+    const offset = (page - 1) * pageSize;
+
+    let where = 'WHERE agency_id = ?';
+    const params: Array<string | number> = [agencyId];
+
+    if (moduleFilter) {
+      where += ' AND module = ?';
+      params.push(moduleFilter);
+    }
+    if (actionFilter) {
+      where += ' AND action = ?';
+      params.push(actionFilter);
+    }
+    if (userFilter) {
+      where += ' AND performed_by = ?';
+      params.push(userFilter);
+    }
+
+    const countRow = db
+      .prepare(`SELECT COUNT(*) as cnt FROM archive_audit_history ${where}`)
+      .get(...params) as { cnt: number };
+    const total = countRow.cnt;
+
+    const rows = db
+      .prepare(
+        `SELECT id, module, record_id, record_name, action, performed_by, performed_by_role, performed_at, reason, previous_status, new_status, details, created_at
+         FROM archive_audit_history ${where}
+         ORDER BY performed_at DESC
+         LIMIT ? OFFSET ?`
+      )
+      .all(...params, pageSize, offset) as Array<{
+        id: string;
+        module: string;
+        record_id: string;
+        record_name: string;
+        action: string;
+        performed_by: string;
+        performed_by_role: string;
+        performed_at: string;
+        reason: string;
+        previous_status: string;
+        new_status: string;
+        details: string;
+        created_at: string;
+      }>;
+
+    const enriched = rows.map((h) => {
+      const u = db.prepare('SELECT full_name, email FROM users WHERE id = ?').get(h.performed_by) as { full_name: string; email: string } | undefined;
+      return { ...h, performed_by_name: u ? `${u.full_name} (${u.email})` : h.performed_by };
+    });
+
+    res.json({
+      logs: enriched,
+      total,
+      page,
+      page_size: pageSize,
+      total_pages: Math.ceil(total / pageSize),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to load archive audit history.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // 9. CUSTOMERS CRUD
 // ---------------------------------------------------------------------------
 app.get('/api/customers', authenticate, requireRoles('owner', 'admin', 'booking_manager', 'accountant'), (req: AuthedRequest, res) => {
-  const rows = db.prepare('SELECT * FROM customers WHERE agency_id = ? ORDER BY created_at DESC').all(req.user!.agency_id);
+  const rows = db.prepare('SELECT * FROM customers WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(req.user!.agency_id);
   res.json({ customers: rows });
 });
 
@@ -1637,7 +2239,7 @@ app.post('/api/customers', authenticate, requireRoles('owner', 'admin', 'booking
     return;
   }
   const id = newId('cust');
-  const count = (db.prepare('SELECT COUNT(*) as cnt FROM customers WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM customers WHERE agency_id = ? AND is_archived = 0').get(req.user!.agency_id) as { cnt: number }).cnt;
   const code = `CUST-${String(count + 1).padStart(3, '0')}`;
   db.prepare(
     `INSERT INTO customers (id, agency_id, customer_code, full_name, mobile, whatsapp, email, address, gst_number, company_name, category, notes, created_at)
@@ -1664,9 +2266,18 @@ app.post('/api/customers', authenticate, requireRoles('owner', 'admin', 'booking
 
 app.put('/api/customers/:id', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
   const id = req.params.id;
+  const existing = db.prepare('SELECT is_archived FROM customers WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Customer not found.' });
+    return;
+  }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived customer. Restore it first from Archive Management.' });
+    return;
+  }
   db.prepare(
     `UPDATE customers SET full_name = ?, mobile = ?, whatsapp = ?, email = ?, address = ?, gst_number = ?, company_name = ?, category = ?, notes = ?
-     WHERE id = ? AND agency_id = ?`
+     WHERE id = ? AND agency_id = ? AND is_archived = 0`
   ).run(
     String(req.body.full_name || ''),
     String(req.body.mobile || ''),
@@ -1684,11 +2295,88 @@ app.put('/api/customers/:id', authenticate, requireRoles('owner', 'admin', 'book
   res.json({ customer: row });
 });
 
+app.delete('/api/customers/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM customers WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      full_name: string;
+      mobile: string;
+      status: string;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Customer not found or already archived.' });
+      return;
+    }
+
+    // Dependency check
+    const deps = checkArchiveDependencies('customers', id, agencyId);
+
+    db.prepare('UPDATE customers SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    // Insert into record_archives
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'customers',
+      id,
+      row.full_name,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      row.status || '',
+      nowIso()
+    );
+
+    // Write archive audit history
+    writeArchiveAudit(
+      agencyId,
+      'customers',
+      id,
+      row.full_name,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      row.status || '',
+      'archived',
+      deps.hasDependencies ? `Proceeded despite dependency warning: ${deps.warning}` : 'Archived without active dependencies.'
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'CUSTOMER_ARCHIVED', 'customer', id, `${row.full_name} (${row.mobile})`);
+
+    db.exec('COMMIT');
+    res.json({
+      ok: true,
+      message: 'Customer successfully moved to Archive.',
+      record_id: id,
+      has_dependencies: deps.hasDependencies,
+      dependency_warning: deps.warning,
+      dependency_details: deps.details,
+    });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive customer.' });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 10. VEHICLES & MAINTENANCE CRUD
 // ---------------------------------------------------------------------------
 app.get('/api/vehicles', authenticate, requireRoles('owner', 'admin', 'booking_manager', 'fleet_manager', 'accountant'), (req: AuthedRequest, res) => {
-  const vehicles = db.prepare('SELECT * FROM vehicles WHERE agency_id = ? ORDER BY created_at DESC').all(req.user!.agency_id);
+  const vehicles = db.prepare('SELECT * FROM vehicles WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(req.user!.agency_id);
   const maintenance = db.prepare('SELECT * FROM vehicle_maintenance WHERE agency_id = ? ORDER BY service_date DESC').all(req.user!.agency_id);
   res.json({ vehicles, maintenance });
 });
@@ -1701,7 +2389,7 @@ app.post('/api/vehicles', authenticate, requireRoles('owner', 'admin', 'fleet_ma
     return;
   }
   const id = newId('veh');
-  const count = (db.prepare('SELECT COUNT(*) as cnt FROM vehicles WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM vehicles WHERE agency_id = ? AND is_archived = 0').get(req.user!.agency_id) as { cnt: number }).cnt;
   const code = `VEH-${String(count + 1).padStart(2, '0')}`;
   const cat = String(req.body.category || 'Sedan');
   const defaultPhoto = cat.toLowerCase().includes('traveller') || cat.toLowerCase().includes('urbania') || cat.toLowerCase().includes('bus')
@@ -1745,12 +2433,21 @@ app.post('/api/vehicles', authenticate, requireRoles('owner', 'admin', 'fleet_ma
 
 app.put('/api/vehicles/:id', authenticate, requireRoles('owner', 'admin', 'fleet_manager'), (req: AuthedRequest, res) => {
   const id = req.params.id;
+  const existing = db.prepare('SELECT is_archived FROM vehicles WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Vehicle not found.' });
+    return;
+  }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived vehicle. Restore it first from Archive Management.' });
+    return;
+  }
   db.prepare(
     `UPDATE vehicles SET
       registration_number = ?, vehicle_name = ?, category = ?, seating_capacity = ?, model_year = ?,
       fuel_type = ?, current_km = ?, default_per_km_rate = ?, insurance_expiry = ?, fitness_expiry = ?,
       permit_expiry = ?, puc_expiry = ?, assigned_driver_id = ?, status = ?, notes = ?
-     WHERE id = ? AND agency_id = ?`
+     WHERE id = ? AND agency_id = ? AND is_archived = 0`
   ).run(
     String(req.body.registration_number || '').toUpperCase(),
     String(req.body.vehicle_name || ''),
@@ -1772,6 +2469,83 @@ app.put('/api/vehicles/:id', authenticate, requireRoles('owner', 'admin', 'fleet
   );
   const row = db.prepare('SELECT * FROM vehicles WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
   res.json({ vehicle: row });
+});
+
+app.delete('/api/vehicles/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM vehicles WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      vehicle_name: string;
+      registration_number: string;
+      status: string;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Vehicle not found or already archived.' });
+      return;
+    }
+
+    // Dependency check
+    const deps = checkArchiveDependencies('vehicles', id, agencyId);
+
+    db.prepare('UPDATE vehicles SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    // Insert into record_archives
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'vehicles',
+      id,
+      row.vehicle_name,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      row.status || '',
+      nowIso()
+    );
+
+    // Write archive audit history
+    writeArchiveAudit(
+      agencyId,
+      'vehicles',
+      id,
+      row.vehicle_name,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      row.status || '',
+      'archived',
+      deps.hasDependencies ? `Proceeded despite dependency warning: ${deps.warning}` : 'Archived without active dependencies.'
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'VEHICLE_ARCHIVED', 'vehicle', id, `${row.vehicle_name} (${row.registration_number})`);
+
+    db.exec('COMMIT');
+    res.json({
+      ok: true,
+      message: 'Vehicle successfully moved to Archive.',
+      record_id: id,
+      has_dependencies: deps.hasDependencies,
+      dependency_warning: deps.warning,
+      dependency_details: deps.details,
+    });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive vehicle.' });
+  }
 });
 
 app.post('/api/vehicles/:id/maintenance', authenticate, requireRoles('owner', 'admin', 'fleet_manager'), (req: AuthedRequest, res) => {
@@ -1831,7 +2605,7 @@ app.post('/api/vehicles/:id/maintenance', authenticate, requireRoles('owner', 'a
 // 11. DRIVERS CRUD
 // ---------------------------------------------------------------------------
 app.get('/api/drivers', authenticate, requireRoles('owner', 'admin', 'booking_manager', 'fleet_manager', 'accountant'), (req: AuthedRequest, res) => {
-  const rows = db.prepare('SELECT * FROM drivers WHERE agency_id = ? ORDER BY created_at DESC').all(req.user!.agency_id);
+  const rows = db.prepare('SELECT * FROM drivers WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(req.user!.agency_id);
   res.json({ drivers: rows });
 });
 
@@ -1843,7 +2617,7 @@ app.post('/api/drivers', authenticate, requireRoles('owner', 'admin', 'fleet_man
     return;
   }
   const id = newId('drv');
-  const count = (db.prepare('SELECT COUNT(*) as cnt FROM drivers WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM drivers WHERE agency_id = ? AND is_archived = 0').get(req.user!.agency_id) as { cnt: number }).cnt;
   const code = `DRV-${101 + count}`;
   db.prepare(
     `INSERT INTO drivers (
@@ -1878,12 +2652,21 @@ app.post('/api/drivers', authenticate, requireRoles('owner', 'admin', 'fleet_man
 
 app.put('/api/drivers/:id', authenticate, requireRoles('owner', 'admin', 'fleet_manager'), (req: AuthedRequest, res) => {
   const id = req.params.id;
+  const existing = db.prepare('SELECT is_archived FROM drivers WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Driver not found.' });
+    return;
+  }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived driver. Restore it first from Archive Management.' });
+    return;
+  }
   db.prepare(
     `UPDATE drivers SET
       full_name = ?, mobile = ?, email = ?, address = ?, licence_number = ?, licence_expiry = ?,
       emergency_contact = ?, salary_type = ?, monthly_salary = ?, per_trip_rate = ?, daily_allowance = ?,
       bank_details = ?, status = ?
-     WHERE id = ? AND agency_id = ?`
+     WHERE id = ? AND agency_id = ? AND is_archived = 0`
   ).run(
     String(req.body.full_name || ''),
     String(req.body.mobile || ''),
@@ -1903,6 +2686,83 @@ app.put('/api/drivers/:id', authenticate, requireRoles('owner', 'admin', 'fleet_
   );
   const row = db.prepare('SELECT * FROM drivers WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
   res.json({ driver: row });
+});
+
+app.delete('/api/drivers/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM drivers WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      full_name: string;
+      mobile: string;
+      status: string;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Driver not found or already archived.' });
+      return;
+    }
+
+    // Dependency check
+    const deps = checkArchiveDependencies('drivers', id, agencyId);
+
+    db.prepare('UPDATE drivers SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    // Insert into record_archives
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'drivers',
+      id,
+      row.full_name,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      row.status || '',
+      nowIso()
+    );
+
+    // Write archive audit history
+    writeArchiveAudit(
+      agencyId,
+      'drivers',
+      id,
+      row.full_name,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      row.status || '',
+      'archived',
+      deps.hasDependencies ? `Proceeded despite dependency warning: ${deps.warning}` : 'Archived without active dependencies.'
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'DRIVER_ARCHIVED', 'driver', id, `${row.full_name} (${row.mobile})`);
+
+    db.exec('COMMIT');
+    res.json({
+      ok: true,
+      message: 'Driver successfully moved to Archive.',
+      record_id: id,
+      has_dependencies: deps.hasDependencies,
+      dependency_warning: deps.warning,
+      dependency_details: deps.details,
+    });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive driver.' });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -1961,7 +2821,7 @@ function checkOverlapOnServer(
 }
 
 app.get('/api/bookings', authenticate, requireRoles('owner', 'admin', 'booking_manager', 'accountant', 'fleet_manager'), (req: AuthedRequest, res) => {
-  const rows = db.prepare('SELECT * FROM bookings WHERE agency_id = ? ORDER BY created_at DESC').all(req.user!.agency_id) as Array<Record<string, unknown>>;
+  const rows = db.prepare('SELECT * FROM bookings WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(req.user!.agency_id) as Array<Record<string, unknown>>;
   res.json({ bookings: rows.map(hydrateBooking) });
 });
 
@@ -1998,7 +2858,7 @@ app.post('/api/bookings', authenticate, requireRoles('owner', 'admin', 'booking_
   }
 
   const id = newId('bk');
-  const count = (db.prepare('SELECT COUNT(*) as cnt FROM bookings WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM bookings WHERE agency_id = ? AND is_archived = 0').get(req.user!.agency_id) as { cnt: number }).cnt;
   const bookingNumber = `BK-${new Date().getFullYear()}-${String(1001 + count)}`;
   const now = nowIso();
 
@@ -2143,6 +3003,10 @@ app.put('/api/bookings/:id', authenticate, requireRoles('owner', 'admin', 'booki
     res.status(404).json({ error: 'Booking not found.' });
     return;
   }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived booking. Restore it first from Archive Management.' });
+    return;
+  }
   const b = req.body;
   const startDate = String(b.journey_start_date || existing.journey_start_date);
   const endDate = String(b.journey_end_date || existing.journey_end_date);
@@ -2216,6 +3080,78 @@ app.put('/api/bookings/:id', authenticate, requireRoles('owner', 'admin', 'booki
   writeAudit(req.user!.agency_id, req.user!.email, req.user!.role, 'BOOKING_UPDATED', 'booking', id, `Status -> ${status}`);
   const row = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id) as Record<string, unknown>;
   res.json({ booking: hydrateBooking(row) });
+});
+
+app.delete('/api/bookings/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM bookings WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      booking_number: string;
+      customer_name: string;
+      status: string;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Booking not found or already archived.' });
+      return;
+    }
+
+    // Archive booking without cancelling it - preserve status and all financial data
+    db.prepare('UPDATE bookings SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    // Insert into record_archives
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'bookings',
+      id,
+      row.booking_number,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      row.status || '',
+      nowIso()
+    );
+
+    // Write archive audit history
+    writeArchiveAudit(
+      agencyId,
+      'bookings',
+      id,
+      row.booking_number,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      row.status || '',
+      'archived',
+      'Booking archived. All payment and invoice history preserved.'
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'BOOKING_ARCHIVED', 'booking', id, `${row.booking_number} (${row.customer_name})`);
+
+    db.exec('COMMIT');
+    res.json({
+      ok: true,
+      message: 'Booking successfully moved to Archive.',
+      record_id: id,
+    });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive booking.' });
+  }
 });
 
 // Convert Confirmed Booking to Trip (with OpenStreetMap/OSRM Route computation)
@@ -2312,7 +3248,7 @@ app.get('/api/trips', authenticate, (req: AuthedRequest, res) => {
         .prepare(
           `SELECT t.*, b.booking_number, b.customer_name, b.mobile as customer_mobile
            FROM trips t JOIN bookings b ON b.id = t.booking_id
-           WHERE t.agency_id = ? AND t.driver_id = ?
+           WHERE t.agency_id = ? AND t.driver_id = ? AND t.is_archived = 0
            ORDER BY t.created_at DESC`
         )
         .all(req.user!.agency_id, req.user!.driver_id || '') as Array<Record<string, unknown>>)
@@ -2320,7 +3256,7 @@ app.get('/api/trips', authenticate, (req: AuthedRequest, res) => {
         .prepare(
           `SELECT t.*, b.booking_number, b.customer_name, b.mobile as customer_mobile
            FROM trips t JOIN bookings b ON b.id = t.booking_id
-           WHERE t.agency_id = ?
+           WHERE t.agency_id = ? AND t.is_archived = 0
            ORDER BY t.created_at DESC`
         )
         .all(req.user!.agency_id) as Array<Record<string, unknown>>);
@@ -2422,6 +3358,74 @@ app.patch('/api/trips/:id/operate', authenticate, (req: AuthedRequest, res) => {
   res.json({ trip: hydrateTrip(updated) });
 });
 
+app.delete('/api/trips/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM trips WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      trip_number: string;
+      status: string;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Trip not found or already archived.' });
+      return;
+    }
+
+    db.prepare('UPDATE trips SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'trips',
+      id,
+      row.trip_number,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      row.status || '',
+      nowIso()
+    );
+
+    writeArchiveAudit(
+      agencyId,
+      'trips',
+      id,
+      row.trip_number,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      row.status || '',
+      'archived',
+      'Trip archived. Booking and payment history preserved.'
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'TRIP_ARCHIVED', 'trip', id, `${row.trip_number}`);
+
+    db.exec('COMMIT');
+    res.json({
+      ok: true,
+      message: 'Trip successfully moved to Archive.',
+      record_id: id,
+    });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive trip.' });
+  }
+});
+
 // Idempotent Offline Sync Endpoint for Flutter SQLite / Driver Mode PWA
 app.post('/api/driver/sync', authenticate, (req: AuthedRequest, res) => {
   const items = Array.isArray(req.body.items) ? req.body.items : [];
@@ -2506,13 +3510,13 @@ app.post('/api/driver/sync', authenticate, (req: AuthedRequest, res) => {
 app.get('/api/expenses', authenticate, (req: AuthedRequest, res) => {
   if (req.user!.role === 'driver') {
     const rows = db
-      .prepare('SELECT * FROM expenses WHERE agency_id = ? AND driver_id = ? ORDER BY expense_date DESC, created_at DESC')
+      .prepare('SELECT * FROM expenses WHERE agency_id = ? AND driver_id = ? AND is_archived = 0 ORDER BY expense_date DESC, created_at DESC')
       .all(req.user!.agency_id, req.user!.driver_id || '');
     res.json({ expenses: rows });
     return;
   }
   const rows = db
-    .prepare('SELECT * FROM expenses WHERE agency_id = ? ORDER BY expense_date DESC, created_at DESC')
+    .prepare('SELECT * FROM expenses WHERE agency_id = ? AND is_archived = 0 ORDER BY expense_date DESC, created_at DESC')
     .all(req.user!.agency_id);
   res.json({ expenses: rows });
 });
@@ -2540,7 +3544,7 @@ app.post('/api/expenses', authenticate, (req: AuthedRequest, res) => {
   }
 
   const id = newId('exp');
-  const count = (db.prepare('SELECT COUNT(*) as cnt FROM expenses WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM expenses WHERE agency_id = ? AND is_archived = 0').get(req.user!.agency_id) as { cnt: number }).cnt;
   const expNo = `EXP-${new Date().getFullYear()}-${String(count + 1).padStart(3, '0')}`;
 
   db.exec('BEGIN');
@@ -2588,22 +3592,91 @@ app.post('/api/expenses', authenticate, (req: AuthedRequest, res) => {
   res.status(201).json({ expense: row });
 });
 
+app.delete('/api/expenses/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM expenses WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      expense_number: string;
+      description: string;
+      amount: number;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Expense not found or already archived.' });
+      return;
+    }
+
+    db.prepare('UPDATE expenses SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'expenses',
+      id,
+      row.expense_number,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      '',
+      nowIso()
+    );
+
+    writeArchiveAudit(
+      agencyId,
+      'expenses',
+      id,
+      row.expense_number,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      '',
+      'archived',
+      'Expense archived. Financial history preserved.'
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'EXPENSE_ARCHIVED', 'expense', id, `${row.expense_number} — INR ${row.amount}`);
+
+    db.exec('COMMIT');
+    res.json({
+      ok: true,
+      message: 'Expense successfully moved to Archive.',
+      record_id: id,
+    });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive expense.' });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 15. ACCOUNTS, CUSTOMER PAYMENTS, DRIVER PAYMENTS & DOCUMENTS
 // ---------------------------------------------------------------------------
 app.get('/api/payments', authenticate, (req: AuthedRequest, res) => {
   if (req.user!.role === 'driver') {
     const driverPayments = db
-      .prepare('SELECT * FROM driver_payments WHERE agency_id = ? AND driver_id = ? ORDER BY payment_date DESC')
+      .prepare('SELECT * FROM driver_payments WHERE agency_id = ? AND driver_id = ? AND is_archived = 0 ORDER BY payment_date DESC')
       .all(req.user!.agency_id, req.user!.driver_id || '');
     res.json({ customer_payments: [], driver_payments: driverPayments });
     return;
   }
   const customerPayments = db
-    .prepare('SELECT * FROM customer_payments WHERE agency_id = ? ORDER BY payment_date DESC, created_at DESC')
+    .prepare('SELECT * FROM customer_payments WHERE agency_id = ? AND is_archived = 0 ORDER BY payment_date DESC, created_at DESC')
     .all(req.user!.agency_id);
   const driverPayments = db
-    .prepare('SELECT * FROM driver_payments WHERE agency_id = ? ORDER BY payment_date DESC, created_at DESC')
+    .prepare('SELECT * FROM driver_payments WHERE agency_id = ? AND is_archived = 0 ORDER BY payment_date DESC, created_at DESC')
     .all(req.user!.agency_id);
   res.json({ customer_payments: customerPayments, driver_payments: driverPayments });
 });
@@ -2623,7 +3696,7 @@ app.post('/api/payments/customer', authenticate, requireRoles('owner', 'admin', 
   }
 
   const id = newId('pay');
-  const count = (db.prepare('SELECT COUNT(*) as cnt FROM customer_payments WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM customer_payments WHERE agency_id = ? AND is_archived = 0').get(req.user!.agency_id) as { cnt: number }).cnt;
   const receiptNo = `RCP-${new Date().getFullYear()}-${String(count + 1).padStart(3, '0')}`;
 
   db.exec('BEGIN');
@@ -2674,6 +3747,70 @@ app.post('/api/payments/customer', authenticate, requireRoles('owner', 'admin', 
   res.status(201).json({ payment: row });
 });
 
+app.delete('/api/payments/customer/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM customer_payments WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      receipt_number: string;
+      amount: number;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Customer payment not found or already archived.' });
+      return;
+    }
+
+    db.prepare('UPDATE customer_payments SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'customer_payments',
+      id,
+      row.receipt_number,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      '',
+      nowIso()
+    );
+
+    writeArchiveAudit(
+      agencyId,
+      'customer_payments',
+      id,
+      row.receipt_number,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      '',
+      'archived',
+      'Customer payment archived.'
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'CUSTOMER_PAYMENT_ARCHIVED', 'customer_payment', id, `${row.receipt_number} INR ${row.amount}`);
+
+    db.exec('COMMIT');
+    res.json({ ok: true, message: 'Customer payment successfully moved to Archive.', record_id: id });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive customer payment.' });
+  }
+});
+
 app.post('/api/payments/driver', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
   const driverId = String(req.body.driver_id || '');
   const amount = Number(req.body.amount);
@@ -2682,7 +3819,7 @@ app.post('/api/payments/driver', authenticate, requireRoles('owner', 'admin', 'a
     return;
   }
   const id = newId('dpay');
-  const count = (db.prepare('SELECT COUNT(*) as cnt FROM driver_payments WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
+  const count = (db.prepare('SELECT COUNT(*) as cnt FROM driver_payments WHERE agency_id = ? AND is_archived = 0').get(req.user!.agency_id) as { cnt: number }).cnt;
   const voucherNo = `VCH-${new Date().getFullYear()}-${String(count + 1).padStart(3, '0')}`;
 
   db.prepare(
@@ -2709,8 +3846,72 @@ app.post('/api/payments/driver', authenticate, requireRoles('owner', 'admin', 'a
   res.status(201).json({ payment: row });
 });
 
+app.delete('/api/payments/driver/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM driver_payments WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      voucher_number: string;
+      amount: number;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Driver payment not found or already archived.' });
+      return;
+    }
+
+    db.prepare('UPDATE driver_payments SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'driver_payments',
+      id,
+      row.voucher_number,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      '',
+      nowIso()
+    );
+
+    writeArchiveAudit(
+      agencyId,
+      'driver_payments',
+      id,
+      row.voucher_number,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      '',
+      'archived',
+      'Driver payment archived.'
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'DRIVER_PAYMENT_ARCHIVED', 'driver_payment', id, `${row.voucher_number} INR ${row.amount}`);
+
+    db.exec('COMMIT');
+    res.json({ ok: true, message: 'Driver payment successfully moved to Archive.', record_id: id });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive driver payment.' });
+  }
+});
+
 app.get('/api/documents', authenticate, requireRoles('owner', 'admin', 'booking_manager', 'accountant'), (req: AuthedRequest, res) => {
-  const rows = db.prepare('SELECT * FROM documents WHERE agency_id = ? ORDER BY created_at DESC').all(req.user!.agency_id);
+  const rows = db.prepare('SELECT * FROM documents WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(req.user!.agency_id);
   res.json({ documents: rows });
 });
 
@@ -2753,6 +3954,71 @@ app.post('/api/documents', authenticate, requireRoles('owner', 'admin', 'booking
   res.status(201).json({ document: row });
 });
 
+app.delete('/api/documents/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM documents WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      doc_number: string;
+      doc_type: string;
+      status: string;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Document not found or already archived.' });
+      return;
+    }
+
+    db.prepare('UPDATE documents SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'documents',
+      id,
+      row.doc_number,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      row.status || '',
+      nowIso()
+    );
+
+    writeArchiveAudit(
+      agencyId,
+      'documents',
+      id,
+      row.doc_number,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      row.status || '',
+      'archived',
+      `${row.doc_type} archived.`
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'DOCUMENT_ARCHIVED', 'document', id, `${row.doc_number}`);
+
+    db.exec('COMMIT');
+    res.json({ ok: true, message: 'Document successfully moved to Archive.', record_id: id });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive document.' });
+  }
+});
+
 // ---------------------------------------------------------------------------
 // 16. UNIFIED WORKSPACE BOOTSTRAP (Strictly Role-Scoped on Server!)
 // ---------------------------------------------------------------------------
@@ -2763,29 +4029,29 @@ app.get('/api/workspace', authenticate, (req: AuthedRequest, res) => {
 
   if (role === 'driver') {
     const driverId = req.user!.driver_id || '';
-    const driver = db.prepare('SELECT * FROM drivers WHERE id = ? AND agency_id = ?').get(driverId, agencyId);
+    const driver = db.prepare('SELECT * FROM drivers WHERE id = ? AND agency_id = ? AND is_archived = 0').get(driverId, agencyId);
     const trips = (
       db
         .prepare(
           `SELECT t.*, b.booking_number, b.customer_name, b.mobile as customer_mobile
            FROM trips t JOIN bookings b ON b.id = t.booking_id
-           WHERE t.agency_id = ? AND t.driver_id = ?
+           WHERE t.agency_id = ? AND t.driver_id = ? AND t.is_archived = 0
            ORDER BY t.created_at DESC`
         )
         .all(agencyId, driverId) as Array<Record<string, unknown>>
     ).map(hydrateTrip);
     const expenses = db
-      .prepare('SELECT * FROM expenses WHERE agency_id = ? AND driver_id = ? ORDER BY expense_date DESC')
+      .prepare('SELECT * FROM expenses WHERE agency_id = ? AND driver_id = ? AND is_archived = 0 ORDER BY expense_date DESC')
       .all(agencyId, driverId);
     const driverPayments = db
-      .prepare('SELECT * FROM driver_payments WHERE agency_id = ? AND driver_id = ? ORDER BY payment_date DESC')
+      .prepare('SELECT * FROM driver_payments WHERE agency_id = ? AND driver_id = ? AND is_archived = 0 ORDER BY payment_date DESC')
       .all(agencyId, driverId);
 
     res.json({
       settings,
       customers: [],
       vehicles: db
-        .prepare('SELECT id, vehicle_code, registration_number, vehicle_name, category, current_km, status, photo_url FROM vehicles WHERE agency_id = ?')
+        .prepare('SELECT id, vehicle_code, registration_number, vehicle_name, category, current_km, status, photo_url FROM vehicles WHERE agency_id = ? AND is_archived = 0')
         .all(agencyId),
       maintenance: [],
       drivers: driver ? [driver] : [],
@@ -2804,14 +4070,14 @@ app.get('/api/workspace', authenticate, (req: AuthedRequest, res) => {
   }
 
   const bookings = (
-    db.prepare('SELECT * FROM bookings WHERE agency_id = ? ORDER BY created_at DESC').all(agencyId) as Array<Record<string, unknown>>
+    db.prepare('SELECT * FROM bookings WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(agencyId) as Array<Record<string, unknown>>
   ).map(hydrateBooking);
   const trips = (
     db
       .prepare(
         `SELECT t.*, b.booking_number, b.customer_name, b.mobile as customer_mobile
          FROM trips t JOIN bookings b ON b.id = t.booking_id
-         WHERE t.agency_id = ? ORDER BY t.created_at DESC`
+         WHERE t.agency_id = ? AND t.is_archived = 0 ORDER BY t.created_at DESC`
       )
       .all(agencyId) as Array<Record<string, unknown>>
   ).map(hydrateTrip);
@@ -2829,21 +4095,21 @@ app.get('/api/workspace', authenticate, (req: AuthedRequest, res) => {
 
   res.json({
     settings,
-    customers: db.prepare('SELECT * FROM customers WHERE agency_id = ? ORDER BY created_at DESC').all(agencyId),
-    vehicles: db.prepare('SELECT * FROM vehicles WHERE agency_id = ? ORDER BY created_at DESC').all(agencyId),
+    customers: db.prepare('SELECT * FROM customers WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(agencyId),
+    vehicles: db.prepare('SELECT * FROM vehicles WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(agencyId),
     maintenance: db.prepare('SELECT * FROM vehicle_maintenance WHERE agency_id = ? ORDER BY service_date DESC').all(agencyId),
-    drivers: db.prepare('SELECT * FROM drivers WHERE agency_id = ? ORDER BY created_at DESC').all(agencyId),
+    drivers: db.prepare('SELECT * FROM drivers WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(agencyId),
     bookings,
     trips,
-    expenses: db.prepare('SELECT * FROM expenses WHERE agency_id = ? ORDER BY expense_date DESC, created_at DESC').all(agencyId),
-    customer_payments: db.prepare('SELECT * FROM customer_payments WHERE agency_id = ? ORDER BY payment_date DESC, created_at DESC').all(agencyId),
-    driver_payments: db.prepare('SELECT * FROM driver_payments WHERE agency_id = ? ORDER BY payment_date DESC, created_at DESC').all(agencyId),
-    documents: db.prepare('SELECT * FROM documents WHERE agency_id = ? ORDER BY created_at DESC').all(agencyId),
+    expenses: db.prepare('SELECT * FROM expenses WHERE agency_id = ? AND is_archived = 0 ORDER BY expense_date DESC, created_at DESC').all(agencyId),
+    customer_payments: db.prepare('SELECT * FROM customer_payments WHERE agency_id = ? AND is_archived = 0 ORDER BY payment_date DESC, created_at DESC').all(agencyId),
+    driver_payments: db.prepare('SELECT * FROM driver_payments WHERE agency_id = ? AND is_archived = 0 ORDER BY payment_date DESC, created_at DESC').all(agencyId),
+    documents: db.prepare('SELECT * FROM documents WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(agencyId),
     balance_sheet_entries: db
       .prepare('SELECT * FROM balance_sheet_entries WHERE agency_id = ? ORDER BY entry_date DESC, created_at DESC')
       .all(agencyId),
     advance_bookings: db
-      .prepare('SELECT * FROM advance_bookings WHERE agency_id = ? ORDER BY CASE status WHEN \'Confirmed\' THEN 0 WHEN \'Converted\' THEN 1 ELSE 2 END, travel_date DESC')
+      .prepare('SELECT * FROM advance_bookings WHERE agency_id = ? AND is_archived = 0 ORDER BY CASE status WHEN \'Confirmed\' THEN 0 WHEN \'Converted\' THEN 1 ELSE 2 END, travel_date DESC')
       .all(agencyId),
     users,
     audit_logs: auditLogs,
@@ -2931,7 +4197,7 @@ app.post('/api/advance-bookings', authenticate, requireRoles('owner', 'admin', '
   const balanceAmount = Math.max(0, estimatedFare - advanceAmount);
   const id = newId('adv');
   const countRow = db
-    .prepare('SELECT COUNT(*) as cnt FROM advance_bookings WHERE agency_id = ?')
+    .prepare('SELECT COUNT(*) as cnt FROM advance_bookings WHERE agency_id = ? AND is_archived = 0')
     .get(req.user!.agency_id) as { cnt: number };
   const advanceRef = String(b.advance_ref || `ADV-${String(countRow.cnt + 1).padStart(3, '0')}`);
 
@@ -2981,18 +4247,33 @@ app.post('/api/advance-bookings', authenticate, requireRoles('owner', 'admin', '
 });
 
 app.patch('/api/advance-bookings/:id', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const existing = db.prepare('SELECT is_archived FROM advance_bookings WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Advance booking not found.' });
+    return;
+  }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived advance booking. Restore it first from Archive Management.' });
+    return;
+  }
   const status = String(req.body.status || 'Confirmed');
   if (!['Confirmed', 'Converted', 'Cancelled'].includes(status)) {
     res.status(400).json({ error: 'Invalid status.' });
     return;
   }
-  db.prepare('UPDATE advance_bookings SET status = ? WHERE id = ? AND agency_id = ?').run(
+  db.prepare('UPDATE advance_bookings SET status = ? WHERE id = ? AND agency_id = ? AND is_archived = 0').run(
     status,
-    req.params.id,
+    id,
     req.user!.agency_id
   );
-  const record = db.prepare('SELECT * FROM advance_bookings WHERE id = ?').get(req.params.id);
+  const record = db.prepare('SELECT * FROM advance_bookings WHERE id = ?').get(id);
   res.json({ advance_booking: record });
+});
+
+app.get('/api/advance-bookings', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
+  const rows = db.prepare('SELECT * FROM advance_bookings WHERE agency_id = ? AND is_archived = 0 ORDER BY created_at DESC').all(req.user!.agency_id);
+  res.json({ advance_bookings: rows });
 });
 
 app.post('/api/advance-bookings/:id/convert', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
@@ -3157,9 +4438,69 @@ app.post('/api/advance-bookings/:id/convert', authenticate, requireRoles('owner'
   }
 });
 
-app.delete('/api/advance-bookings/:id', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
-  db.prepare('DELETE FROM advance_bookings WHERE id = ? AND agency_id = ?').run(req.params.id, req.user!.agency_id);
-  res.json({ ok: true });
+app.delete('/api/advance-bookings/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByRole = req.user!.role;
+  const reason = String(req.body.reason || '').trim();
+
+  db.exec('BEGIN');
+  try {
+    const row = db.prepare('SELECT * FROM advance_bookings WHERE id = ? AND agency_id = ? AND is_archived = 0').get(id, agencyId) as {
+      id: string;
+      advance_ref: string;
+      customer_name: string;
+      status: string;
+    } | undefined;
+
+    if (!row) {
+      db.exec('ROLLBACK');
+      res.status(404).json({ error: 'Advance booking not found or already archived.' });
+      return;
+    }
+
+    db.prepare('UPDATE advance_bookings SET is_archived = 1, archived_at = ?, archived_by = ? WHERE id = ? AND agency_id = ?').run(nowIso(), performedBy, id, agencyId);
+
+    db.prepare(
+      `INSERT INTO record_archives (id, agency_id, module, record_id, record_name, archived_by, archived_by_role, archived_at, archive_reason, previous_status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId('arch'),
+      agencyId,
+      'advance_bookings',
+      id,
+      row.advance_ref,
+      performedBy,
+      performedByRole,
+      nowIso(),
+      reason,
+      row.status || '',
+      nowIso()
+    );
+
+    writeArchiveAudit(
+      agencyId,
+      'advance_bookings',
+      id,
+      row.advance_ref,
+      'ARCHIVED',
+      performedBy,
+      performedByRole,
+      reason,
+      row.status || '',
+      'archived',
+      'Advance booking archived.'
+    );
+
+    writeAudit(agencyId, req.user!.email, req.user!.role, 'ADVANCE_BOOKING_ARCHIVED', 'advance_booking', id, `${row.advance_ref} (${row.customer_name})`);
+
+    db.exec('COMMIT');
+    res.json({ ok: true, message: 'Advance booking successfully moved to Archive.', record_id: id });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to archive advance booking.' });
+  }
 });
 
 app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
