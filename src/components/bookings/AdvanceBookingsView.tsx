@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Archive,
   ArrowRightCircle,
   CalendarClock,
   FileSpreadsheet,
   Plus,
   Search,
-  Trash2,
   X,
 } from 'lucide-react';
 import type { AdvanceBooking, PaymentMethod } from '../../types/tms';
@@ -17,6 +17,7 @@ interface AdvanceBookingsViewProps {
   onRefresh: () => Promise<void>;
   onOpenExcelImport: () => void;
   onConvertedToBooking: () => void;
+  canArchive?: boolean;
 }
 
 export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
@@ -24,12 +25,15 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
   onRefresh,
   onOpenExcelImport,
   onConvertedToBooking,
+  canArchive = false,
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Confirmed' | 'Converted' | 'Cancelled'>('ALL');
   const [showCreate, setShowCreate] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
+  const [archiveError, setArchiveError] = useState('');
 
   // Form state
   const [customerName, setCustomerName] = useState('');
@@ -134,13 +138,19 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
     }
   };
 
-  const handleDelete = async (id: string) => {
-    setBusyId(id);
+  const handleArchive = async (id: string) => {
+    if (!canArchive) return;
+    if (!window.confirm('Are you sure you want to archive this advance booking?')) return;
+    setArchivingId(id);
+    setArchiveError('');
     try {
-      await tmsApi.deleteAdvanceBooking(id);
+      await tmsApi.archiveAdvanceBooking(id);
       await onRefresh();
+      setFeedback('Advance booking moved to Archive.');
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Failed to archive advance booking.');
     } finally {
-      setBusyId(null);
+      setArchivingId(null);
     }
   };
 
@@ -208,6 +218,11 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
       {feedback && (
         <div className="px-4 py-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200">
           {feedback}
+        </div>
+      )}
+      {archiveError && (
+        <div className="px-4 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
+          {archiveError}
         </div>
       )}
 
@@ -300,12 +315,19 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
               )}
               <button
                 type="button"
-                disabled={busyId === a.id}
-                onClick={() => handleDelete(a.id)}
-                aria-label={`Delete ${a.advance_ref}`}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600"
+                disabled={busyId === a.id || archivingId === a.id || Boolean(a.is_archived)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleArchive(a.id);
+                }}
+                aria-label={`Archive ${a.advance_ref}`}
+                className="p-1.5 rounded-lg border border-red-200 dark:border-red-800 font-medium text-red-600 dark:text-red-400"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                {archivingId === a.id ? (
+                  <Archive className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Archive className="w-3.5 h-3.5" />
+                )}
               </button>
             </div>
           </div>
@@ -394,12 +416,19 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
                       )}
                       <button
                         type="button"
-                        disabled={busyId === a.id}
-                        onClick={() => handleDelete(a.id)}
-                        aria-label={`Delete ${a.advance_ref}`}
-                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600"
+                        disabled={busyId === a.id || archivingId === a.id || Boolean(a.is_archived)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleArchive(a.id);
+                        }}
+                        aria-label={`Archive ${a.advance_ref}`}
+                        className="p-1.5 rounded-lg border border-red-200 dark:border-red-800 font-medium text-red-600 dark:text-red-400"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        {archivingId === a.id ? (
+                          <Archive className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Archive className="w-3.5 h-3.5" />
+                        )}
                       </button>
                     </div>
                   </td>

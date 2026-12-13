@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Archive, Plus, X } from 'lucide-react';
 import type {
   Booking,
   CustomerPayment,
@@ -23,6 +23,7 @@ interface AccountsViewProps {
   customerPayments: CustomerPayment[];
   driverPayments: DriverPayment[];
   onRefresh: () => Promise<void>;
+  canArchive?: boolean;
 }
 
 const METHODS: PaymentMethod[] = ['UPI', 'Bank Transfer', 'Cash', 'Card', 'Other'];
@@ -35,6 +36,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   customerPayments,
   driverPayments,
   onRefresh,
+  canArchive = false,
 }) => {
   const [tab, setTab] = useState<'pnl' | 'pending_dues' | 'customer_payments' | 'driver_payments' | 'cashbook'>('pnl');
   const pendingBookings = useMemo(
@@ -45,6 +47,8 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   const [drvModal, setDrvModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState('');
 
   const [custForm, setCustForm] = useState({
     booking_id: bookings[0]?.id || '',
@@ -149,6 +153,36 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       setError(err instanceof Error ? err.message : 'Failed to record driver payout.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleArchiveCustomerPayment = async (payment: CustomerPayment) => {
+    if (!canArchive) return;
+    if (!window.confirm('Are you sure you want to archive this customer payment?')) return;
+    setArchivingId(payment.id);
+    setArchiveError('');
+    try {
+      await tmsApi.archiveCustomerPayment(payment.id);
+      await onRefresh();
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Failed to archive payment.');
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
+  const handleArchiveDriverPayment = async (payment: DriverPayment) => {
+    if (!canArchive) return;
+    if (!window.confirm('Are you sure you want to archive this driver payment?')) return;
+    setArchivingId(payment.id);
+    setArchiveError('');
+    try {
+      await tmsApi.archiveDriverPayment(payment.id);
+      await onRefresh();
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Failed to archive payment.');
+    } finally {
+      setArchivingId(null);
     }
   };
 
@@ -348,6 +382,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 <th className="px-4 py-3 font-medium">Type & Method</th>
                 <th className="px-4 py-3 font-medium">Reference</th>
                 <th className="px-4 py-3 font-medium text-right">Amount</th>
+                {canArchive && <th className="px-4 py-3 font-medium text-right">Archive</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -367,6 +402,22 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                       {p.payment_type === 'Refund' ? '-' : '+'}
                       {formatINR(p.amount)}
                     </td>
+                    {canArchive && (
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleArchiveCustomerPayment(p)}
+                          disabled={archivingId === p.id || Boolean(p.is_archived)}
+                          className="px-2 py-1 rounded border border-red-200 dark:border-red-800 font-medium text-red-600 dark:text-red-400"
+                        >
+                          {archivingId === p.id ? (
+                            <Archive className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Archive className="w-3 h-3" />
+                          )}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -387,6 +438,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 <th className="px-4 py-3 font-medium">Type & Method</th>
                 <th className="px-4 py-3 font-medium">Notes</th>
                 <th className="px-4 py-3 font-medium text-right">Amount</th>
+                {canArchive && <th className="px-4 py-3 font-medium text-right">Archive</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -400,6 +452,22 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     <td className="px-4 py-3">{p.payment_type} · {p.payment_method}</td>
                     <td className="px-4 py-3 text-slate-500">{p.notes || '—'}</td>
                     <td className="px-4 py-3 font-mono text-right font-semibold">{formatINR(p.amount)}</td>
+                    {canArchive && (
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleArchiveDriverPayment(p)}
+                          disabled={archivingId === p.id || Boolean(p.is_archived)}
+                          className="px-2 py-1 rounded border border-red-200 dark:border-red-800 font-medium text-red-600 dark:text-red-400"
+                        >
+                          {archivingId === p.id ? (
+                            <Archive className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Archive className="w-3 h-3" />
+                          )}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -453,6 +521,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
+            {archiveError && <p className="text-xs text-red-600">{archiveError}</p>}
             <form onSubmit={handleRecordCustomerPayment} className="space-y-3 text-xs">
               <div>
                 <label htmlFor="cp-bk" className="block font-medium mb-1">Booking *</label>
@@ -511,6 +580,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
+            {archiveError && <p className="text-xs text-red-600">{archiveError}</p>}
             <form onSubmit={handleRecordDriverPayment} className="space-y-3 text-xs">
               <div>
                 <label htmlFor="dp-drv" className="block font-medium mb-1">Driver *</label>

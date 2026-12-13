@@ -275,6 +275,9 @@ export interface Trip {
   notes: string;
   created_at: string;
   updated_at: string;
+  is_archived?: number;
+  archived_at?: string | null;
+  archived_by?: string | null;
 }
 
 export interface Expense {
@@ -295,6 +298,9 @@ export interface Expense {
   created_by: string;
   idempotency_key?: string | null;
   created_at: string;
+  is_archived?: number;
+  archived_at?: string | null;
+  archived_by?: string | null;
 }
 
 export interface CustomerPayment {
@@ -311,6 +317,9 @@ export interface CustomerPayment {
   notes: string;
   created_by: string;
   created_at: string;
+  is_archived?: number;
+  archived_at?: string | null;
+  archived_by?: string | null;
 }
 
 export interface DriverPayment {
@@ -327,6 +336,9 @@ export interface DriverPayment {
   notes: string;
   created_by: string;
   created_at: string;
+  is_archived?: number;
+  archived_at?: string | null;
+  archived_by?: string | null;
 }
 
 export interface DocumentRecord {
@@ -394,6 +406,9 @@ export interface AdvanceBooking {
   notes: string;
   converted_booking_id?: string | null;
   created_at: string;
+  is_archived?: number;
+  archived_at?: string | null;
+  archived_by?: string | null;
 }
 
 export interface AuditLog {

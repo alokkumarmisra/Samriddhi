@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Archive, Plus, X } from 'lucide-react';
 import type {
   Driver,
   Expense,
@@ -19,6 +19,7 @@ interface ExpensesViewProps {
   autoOpenModal?: boolean;
   onConsumeAutoOpen?: () => void;
   onRefresh: () => Promise<void>;
+  canArchive?: boolean;
 }
 
 const EXPENSE_CATEGORIES: ExpenseCategory[] = [
@@ -50,12 +51,15 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
   autoOpenModal,
   onConsumeAutoOpen,
   onRefresh,
+  canArchive = false,
 }) => {
   const [scopeFilter, setScopeFilter] = useState<'all' | 'trip' | 'business'>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
   const [modalOpen, setModalOpen] = useState(Boolean(autoOpenModal));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [archiveError, setArchiveError] = useState('');
 
   const [form, setForm] = useState({
     expense_date: new Date().toISOString().slice(0, 10),
@@ -119,6 +123,21 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
       setError(err instanceof Error ? err.message : 'Failed to save expense.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleArchive = async (expense: Expense) => {
+    if (!canArchive) return;
+    if (!window.confirm('Are you sure you want to archive this expense?')) return;
+    setArchivingId(expense.id);
+    setArchiveError('');
+    try {
+      await tmsApi.archiveExpense(expense.id);
+      await onRefresh();
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Failed to archive expense.');
+    } finally {
+      setArchivingId(null);
     }
   };
 
@@ -195,6 +214,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
               <th className="px-4 py-3 font-medium">Description & Receipt</th>
               <th className="px-4 py-3 font-medium">Method</th>
               <th className="px-4 py-3 font-medium text-right">Amount</th>
+              {canArchive && <th className="px-4 py-3 font-medium text-right">Archive</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -225,6 +245,22 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
                   <td className="px-4 py-3 font-mono tabular-nums text-right font-semibold text-slate-900 dark:text-white">
                     {formatINR(e.amount)}
                   </td>
+                  {canArchive && (
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleArchive(e)}
+                        disabled={archivingId === e.id || Boolean(e.is_archived)}
+                        className="px-2 py-1 rounded border border-red-200 dark:border-red-800 font-medium text-red-600 dark:text-red-400"
+                      >
+                        {archivingId === e.id ? (
+                          <Archive className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Archive className="w-3 h-3" />
+                        )}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -249,6 +285,7 @@ export const ExpensesView: React.FC<ExpensesViewProps> = ({
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
+            {archiveError && <p className="text-xs text-red-600">{archiveError}</p>}
             <form onSubmit={handleSave} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>

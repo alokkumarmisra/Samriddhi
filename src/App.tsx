@@ -341,6 +341,7 @@ export default function App() {
           onRefresh={loadWorkspace}
           onOpenExcelImport={() => setExcelImportOpen(true)}
           onConvertedToBooking={() => setActiveSection('bookings')}
+          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -398,6 +399,7 @@ export default function App() {
           vehicles={workspace.vehicles}
           drivers={workspace.drivers}
           onRefresh={loadWorkspace}
+          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -410,6 +412,7 @@ export default function App() {
           autoOpenModal={autoOpenExpense}
           onConsumeAutoOpen={() => setAutoOpenExpense(false)}
           onRefresh={loadWorkspace}
+          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -422,6 +425,7 @@ export default function App() {
           customerPayments={workspace.customer_payments}
           driverPayments={workspace.driver_payments}
           onRefresh={loadWorkspace}
+          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
