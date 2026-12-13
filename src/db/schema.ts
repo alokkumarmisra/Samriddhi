@@ -346,6 +346,21 @@ export function initializeDatabaseSchema() {
     `ALTER TABLE payments ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE payments ADD COLUMN archived_at TEXT DEFAULT NULL`,
     `ALTER TABLE payments ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE customer_payments ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE customer_payments ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE customer_payments ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE driver_payments ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE driver_payments ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE driver_payments ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE trips ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE trips ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE trips ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE documents ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE documents ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE documents ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE advance_bookings ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE advance_bookings ADD COLUMN archived_at TEXT DEFAULT NULL`,
+    `ALTER TABLE advance_bookings ADD COLUMN archived_by TEXT DEFAULT NULL`,
   ];
   for (const sql of safeMigrations) {
     try {
