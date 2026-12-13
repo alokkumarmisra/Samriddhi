@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { hashPassword, verifyPassword } from './password.ts';
-import { resolveOwnerSeedConfig, syncConfiguredOwnerFromEnv } from './ownerEnv.ts';
+import {
+  claimInitialOwner,
+  isOwnerSetupRequired,
+  resolveOwnerSeedConfig,
+  syncConfiguredOwnerFromEnv,
+} from './ownerEnv.ts';
 
 function setupUsersDb() {
   const db = new Database(':memory:');
@@ -87,5 +92,29 @@ test('syncConfiguredOwnerFromEnv is a no-op when OWNER_* vars are absent', () =>
 
   const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get('usr-owner') as { password_hash: string };
   assert.equal(verifyPassword('existing-custom-pw', row.password_hash), true);
+  db.close();
+});
+
+test('isOwnerSetupRequired and claimInitialOwner handle first-run setup and lock after claiming', () => {
+  const db = setupUsersDb();
+  assert.equal(isOwnerSetupRequired(db, 'agency-1'), true);
+
+  const first = claimInitialOwner(db, 'agency-1', {
+    fullName: 'Alok Misra',
+    email: 'alok@samriddhitravels.in',
+    password: 'StrongPassword123',
+  });
+  assert.equal(first.ok, true);
+  assert.equal(isOwnerSetupRequired(db, 'agency-1'), false);
+
+  const second = claimInitialOwner(db, 'agency-1', {
+    fullName: 'Attacker',
+    email: 'attacker@example.com',
+    password: 'AnotherPassword123',
+  });
+  assert.equal(second.ok, false);
+  if (!second.ok) {
+    assert.equal(second.status, 409);
+  }
   db.close();
 });

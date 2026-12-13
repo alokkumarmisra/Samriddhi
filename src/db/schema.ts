@@ -1,18 +1,11 @@
-import Database from 'better-sqlite3';
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
 import 'dotenv/config';
+import { openDatabaseWithFallback } from './dbPath.ts';
 import { hashPassword, verifyPassword } from './password';
 
 export { hashPassword, verifyPassword };
 
-const DB_PATH = path.resolve(process.cwd(), process.env.DATABASE_PATH || './data/tms.sqlite');
-fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-
-export const db = new Database(DB_PATH);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+const { db, dbPath: DB_PATH } = openDatabaseWithFallback(process.env.DATABASE_PATH);
+export { db, DB_PATH };
 
 export function initializeDatabaseSchema() {
   db.exec(`

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Menu, Phone, X } from 'lucide-react';
+import { Menu, Phone, Smartphone, X } from 'lucide-react';
 import { mediaAssetLookup } from '../../data/tourMedia';
 import { parsePhoneEntries } from '../../utils/websiteCatalog';
+import { PWAInstallButton } from '../../pwa/PWAInstallPrompt';
 
 export type PublicPage = 'home' | 'packages' | 'about' | 'contact';
 
@@ -10,6 +11,7 @@ interface WebsiteHeaderProps {
   contactPhone: string;
   onNavigate: (page: PublicPage) => void;
   onBookNow: () => void;
+  onOpenEmulator?: () => void;
   onPlanTrip: () => void;
 }
 
@@ -25,6 +27,7 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
   contactPhone,
   onNavigate,
   onBookNow,
+  onOpenEmulator,
   onPlanTrip,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -64,7 +67,7 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
         </button>
 
         {/* Center: Clean Editorial Navigation */}
-        <nav aria-label="Primary website navigation" className="hidden md:flex items-center gap-7">
+        <nav aria-label="Primary website navigation" className="hidden lg:flex items-center gap-4 xl:gap-6">
           {NAV_LINKS.map((item) => {
             const active = currentPage === item.id;
             return (
@@ -91,9 +94,9 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
           })}
         </nav>
 
-        {/* Right Side Top: Phone Links + Plan a Trip + BOOK NOW! (opens current TMS app) */}
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          <div className="hidden xl:inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--st-teal-mid)] whitespace-nowrap">
+        {/* Right Side Top: Actions + BOOK NOW! (opens current TMS app) */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="hidden 2xl:inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--st-teal-mid)] whitespace-nowrap">
             <Phone className="w-3.5 h-3.5 shrink-0" />
             {phoneEntries.map((entry, idx) => (
               <React.Fragment key={`${entry.telHref}-${idx}`}>
@@ -108,10 +111,25 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
             ))}
           </div>
 
+          <PWAInstallButton variant="compact" hideOnMobile />
+
+          {onOpenEmulator && (
+            <button
+              type="button"
+              onClick={onOpenEmulator}
+              data-testid="header-emulator-btn"
+              title="Test in Android & Apple Phone Emulator"
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 text-[var(--st-teal-mid)] hover:bg-[var(--st-teal-mid)]/5 transition-colors whitespace-nowrap"
+            >
+              <Smartphone className="w-3.5 h-3.5 shrink-0" />
+              Emulator
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onPlanTrip}
-            className="hidden sm:inline-flex items-center px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 text-[var(--st-teal-mid)] hover:bg-[var(--st-teal-mid)]/5 transition-colors whitespace-nowrap"
+            className="hidden xl:inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 text-[var(--st-teal-mid)] hover:bg-[var(--st-teal-mid)]/5 transition-colors whitespace-nowrap"
           >
             Plan a Trip
           </button>
@@ -120,7 +138,7 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
             type="button"
             onClick={onBookNow}
             data-testid="header-book-now-btn"
-            className="inline-flex items-center px-4 sm:px-5 py-2 sm:py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-white shadow-sm transition-colors whitespace-nowrap tracking-wide uppercase"
+            className="inline-flex items-center px-3.5 sm:px-5 py-2 sm:py-2.5 text-xs sm:text-sm font-bold rounded-lg bg-[var(--st-primary)] hover:bg-[var(--st-primary-hover)] text-white shadow-sm transition-colors whitespace-nowrap tracking-wide uppercase"
           >
             BOOK NOW!
           </button>
@@ -129,16 +147,16 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="md:hidden p-2 rounded-lg border border-amber-900/15 text-slate-700 hover:bg-amber-50"
+            className="lg:hidden p-2 rounded-lg border border-amber-900/15 text-slate-700 hover:bg-amber-50"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Mobile & Tablet Navigation Drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-amber-900/10 bg-[var(--st-canvas)] px-4 py-4 space-y-1.5">
+        <div className="lg:hidden border-t border-amber-900/10 bg-[var(--st-canvas)] px-4 py-4 space-y-1.5">
           {NAV_LINKS.map((item) => {
             const active = currentPage === item.id;
             return (
@@ -188,6 +206,22 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
             >
               BOOK NOW!
             </button>
+            <PWAInstallButton
+              variant="drawer"
+              onActionComplete={() => setMobileOpen(false)}
+            />
+            {onOpenEmulator && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenEmulator();
+                }}
+                className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 text-[var(--st-teal-mid)]"
+              >
+                Test in Phone Emulator
+              </button>
+            )}
           </div>
         </div>
       )}

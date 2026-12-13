@@ -390,7 +390,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {/* Secondary Operations KPI Strip */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" aria-label="Fleet and booking counts">
+      <section className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3" aria-label="Fleet and booking counts">
         {[
           { label: 'Total Bookings', value: filteredBookings.length, meta: `${todaysBookings} today` },
           { label: 'Upcoming Trips', value: upcomingTrips, meta: 'Scheduled ahead' },

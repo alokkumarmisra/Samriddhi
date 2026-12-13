@@ -6,6 +6,7 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import nodemailer from 'nodemailer';
 import { db, initializeDatabaseSchema, hashPassword, verifyPassword } from './src/db/schema.ts';
+import { claimInitialOwner, isOwnerSetupRequired, syncConfiguredOwnerFromEnv } from './src/db/ownerEnv.ts';
 import { seedInitialData } from './src/db/seed.ts';
 import {
   extractInitialAdvanceBookingsFromBookingCsv,
@@ -19,13 +20,16 @@ import {
   sanitizeWebsiteConfig,
   type WebsiteConfig,
 } from './src/utils/websiteCatalog.ts';
+import { isAllowedMobileCorsOrigin } from './src/utils/apiBase.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST?.trim() || '0.0.0.0';
 const IS_PROD = process.env.NODE_ENV === 'production';
 const DEFAULT_AGENCY_ID = 'agency-default-001';
 
 initializeDatabaseSchema();
 seedInitialData();
+syncConfiguredOwnerFromEnv(db, DEFAULT_AGENCY_ID, process.env);
 
 // ---------------------------------------------------------------------------
 // 1. DATABASE SCHEMA (Normalized, Multi-Tenant Ready, Indexed, Transactional)
@@ -784,6 +788,20 @@ interface AuthedRequest extends Request {
 }
 
 const app = express();
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && isAllowedMobileCorsOrigin(origin, process.env.CORS_ORIGIN)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  }
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+  next();
+});
 app.use(express.json({ limit: '5mb' }));
 
 function createSessionToken(userId: string, agencyId: string): string {
@@ -950,6 +968,7 @@ app.get('/api/public/branding', (_req, res) => {
     branding: settings,
     smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER),
     previewLoginEnabled: !IS_PROD && process.env.DISABLE_PREVIEW_LOGIN !== 'true',
+    ownerSetupRequired: isOwnerSetupRequired(db, DEFAULT_AGENCY_ID),
   });
 });
 
@@ -1353,6 +1372,38 @@ app.post('/api/auth/preview-session', (req, res) => {
   const token = createSessionToken(user.id, user.agency_id);
   writeAudit(user.agency_id, user.email, user.role, 'ROLE_SESSION_STARTED', 'user', user.id, `Signed into ${role} workspace`);
   res.json({
+    token,
+    user: { ...user, is_active: true, email_verified: true },
+  });
+});
+
+app.post('/api/auth/setup-owner', (req, res) => {
+  const fullName = String(req.body.full_name || req.body.fullName || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+
+  const result = claimInitialOwner(db, DEFAULT_AGENCY_ID, { fullName, email, password }, nowIso());
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+
+  const user = db
+    .prepare('SELECT id, agency_id, full_name, email, role, driver_id, is_active, email_verified FROM users WHERE id = ?')
+    .get(result.userId) as {
+    id: string;
+    agency_id: string;
+    full_name: string;
+    email: string;
+    role: string;
+    driver_id: string | null;
+    is_active: number;
+    email_verified: number;
+  };
+
+  const token = createSessionToken(user.id, user.agency_id);
+  writeAudit(user.agency_id, user.email, user.role, 'INITIAL_OWNER_CLAIMED', 'user', user.id, 'Initial Owner account claimed via first-run setup');
+  res.status(201).json({
     token,
     user: { ...user, is_active: true, email_verified: true },
   });
@@ -3472,21 +3523,59 @@ app.patch('/api/users/:id/role', authenticate, requireRoles('owner'), (req: Auth
 async function startServer() {
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
+    const disableHmr = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ...(disableHmr ? { ws: false } : {}),
+      },
       appType: 'spa',
     });
+    if (disableHmr) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const transformed = await vite.transformRequest('/@vite/client');
+          if (!transformed) {
+            next();
+            return;
+          }
+          const patchedCode = transformed.code
+            .replace(/async connect\(handlers\)\s*\{/, 'async connect(handlers) { return;')
+            .replace(/send\(data\)\s*\{\s*wsTransport\.send\(data\);\s*\}/, 'send() {}')
+            .replace(/async disconnect\(\)\s*\{\s*await wsTransport\.disconnect\(\);\s*\}/, 'async disconnect() {}');
+          res
+            .status(200)
+            .setHeader('Content-Type', 'application/javascript; charset=utf-8')
+            .setHeader('Cache-Control', 'no-cache')
+            .send(patchedCode);
+        } catch (err) {
+          next(err);
+        }
+      });
+    }
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('sw.js')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Service-Worker-Allowed', '/');
+          } else if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 
-  app.listen(PORT, '127.0.0.1', () => {
-    console.log(`OpenRoute TMS server running on http://127.0.0.1:${PORT}`);
+  app.listen(PORT, HOST, () => {
+    console.log(`OpenRoute TMS server running on http://${HOST}:${PORT}`);
   });
 }
 

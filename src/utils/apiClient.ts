@@ -19,6 +19,7 @@ import type {
   VehicleMaintenance,
 } from '../types/tms';
 import type { WebsiteConfig } from './websiteCatalog';
+import { isNativeMobileRuntime, resolveApiUrl } from './apiBase';
 
 export interface WorkspacePayload {
   settings: AgencySettings;
@@ -67,7 +68,11 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   if (activeBearerToken) {
     headers.Authorization = `Bearer ${activeBearerToken}`;
   }
-  const res = await fetch(path, { ...options, headers });
+  const targetUrl = resolveApiUrl(
+    path,
+    isNativeMobileRuntime() ? import.meta.env.VITE_API_BASE_URL : undefined
+  );
+  const res = await fetch(targetUrl, { ...options, headers });
   const text = await res.text();
   let parsed: Record<string, unknown> = {};
   try {
@@ -87,7 +92,14 @@ export const tmsApi = {
       branding: Pick<AgencySettings, 'agency_name' | 'logo_url' | 'contact_number' | 'email_address'>;
       smtpConfigured: boolean;
       previewLoginEnabled: boolean;
+      ownerSetupRequired?: boolean;
     }>('/api/public/branding'),
+
+  setupOwner: (payload: { full_name: string; email: string; password: string }) =>
+    apiFetch<{ token: string; user: AuthUser }>('/api/auth/setup-owner', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   getPublicWebsiteConfig: () =>
     apiFetch<{ config: WebsiteConfig }>('/api/public/website-config'),

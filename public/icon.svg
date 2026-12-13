@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="stTealBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F4C5C" />
+      <stop offset="100%" stop-color="#06242E" />
+    </linearGradient>
+    <linearGradient id="stSaffron" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B" />
+      <stop offset="55%" stop-color="#D95D14" />
+      <stop offset="100%" stop-color="#B84A0C" />
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed background -->
+  <rect width="512" height="512" rx="108" fill="url(#stTealBg)" />
+
+  <!-- Subtle outer marigold border ring inside 80% safe zone -->
+  <circle cx="256" cy="256" r="184" fill="none" stroke="#F59E0B" stroke-width="5" stroke-opacity="0.35" />
+  <circle cx="256" cy="256" r="162" fill="none" stroke="#FFFBF5" stroke-width="2" stroke-opacity="0.18" stroke-dasharray="10 10" />
+
+  <!-- Stylized rising sun / lotus aura -->
+  <circle cx="256" cy="220" r="88" fill="url(#stSaffron)" />
+  <circle cx="256" cy="220" r="56" fill="#FFFBF5" fill-opacity="0.16" />
+
+  <!-- Stylized winding highway / river curve leading to mountain peak -->
+  <path
+    d="M150 342 C196 292, 224 276, 256 276 C288 276, 316 292, 362 342 L332 368 C298 332, 278 318, 256 318 C234 318, 214 332, 180 368 Z"
+    fill="#FFFBF5"
+  />
+  <!-- Center road dash -->
+  <path
+    d="M256 286 L256 308 M256 326 L256 352"
+    stroke="#D95D14"
+    stroke-width="8"
+    stroke-linecap="round"
+  />
+
+  <!-- Crisp geometric monogram "ST" crown dot & compass star above sun -->
+  <path
+    d="M256 154 L272 194 L314 198 L280 222 L292 262 L256 240 L220 262 L232 222 L198 198 L240 194 Z"
+    fill="#FFFBF5"
+  />
+</svg>

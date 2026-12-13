@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { hashPassword } from './password.ts';
 
@@ -36,6 +37,72 @@ export function resolveOwnerSeedConfig(
     password: isProd ? '' : DEFAULT_DEV_PASSWORD,
     hasExplicitPassword: false,
   };
+}
+
+export function isOwnerSetupRequired(db: Database.Database, agencyId: string): boolean {
+  const row = db
+    .prepare(
+      `SELECT id FROM users
+       WHERE agency_id = ? AND role = 'owner' AND is_active = 1 AND length(trim(password_hash)) > 0
+       LIMIT 1`
+    )
+    .get(agencyId) as { id: string } | undefined;
+  return !row;
+}
+
+export function claimInitialOwner(
+  db: Database.Database,
+  agencyId: string,
+  input: { fullName: string; email: string; password: string },
+  now: string = new Date().toISOString()
+): { ok: true; userId: string } | { ok: false; status: number; error: string } {
+  const fullName = input.fullName.trim();
+  const email = input.email.trim().toLowerCase();
+  const password = input.password;
+
+  if (fullName.length < 2) {
+    return { ok: false, status: 400, error: 'Full name must be at least 2 characters.' };
+  }
+  if (!email.includes('@')) {
+    return { ok: false, status: 400, error: 'A valid owner email address is required.' };
+  }
+  if (password.length < 8) {
+    return { ok: false, status: 400, error: 'Password must be at least 8 characters long.' };
+  }
+
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (!isOwnerSetupRequired(db, agencyId)) {
+      db.exec('ROLLBACK');
+      return { ok: false, status: 409, error: 'Owner account is already configured. Please sign in.' };
+    }
+
+    const passwordHash = hashPassword(password);
+    const existingByEmail = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as { id: string } | undefined;
+    let userId: string;
+    if (existingByEmail) {
+      userId = existingByEmail.id;
+      db.prepare(
+        `UPDATE users
+         SET agency_id = ?, full_name = ?, password_hash = ?, role = 'owner', driver_id = NULL,
+             is_active = 1, email_verified = 1
+         WHERE id = ?`
+      ).run(agencyId, fullName, passwordHash, userId);
+    } else {
+      userId = 'usr-owner-' + randomBytes(8).toString('hex');
+      db.prepare(
+        `INSERT INTO users (id, agency_id, full_name, email, password_hash, role,
+                            driver_id, is_active, email_verified, created_at)
+         VALUES (?, ?, ?, ?, ?, 'owner', NULL, 1, 1, ?)`
+      ).run(userId, agencyId, fullName, email, passwordHash, now);
+    }
+
+    db.exec('COMMIT');
+    return { ok: true, userId };
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 export function syncConfiguredOwnerFromEnv(
@@ -84,7 +151,7 @@ export function syncConfiguredOwnerFromEnv(
   }
 
   if (envPassword.length > 0) {
-    updates.push('password_hash = ?', 'email_verified = 1');
+    updates.push('password_hash = ?', 'is_active = 1', 'email_verified = 1');
     params.push(hashPassword(envPassword));
   }
 

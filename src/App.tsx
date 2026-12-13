@@ -32,15 +32,22 @@ import { DriverModeView } from './components/driver/DriverModeView';
 import { SettingsView } from './components/settings/SettingsView';
 import { WebsiteAdminPanel } from './components/admin/WebsiteAdminPanel';
 import { DocumentModal } from './components/documents/DocumentModal';
+import { MobileEmulatorStudio } from './components/emulator/MobileEmulatorStudio';
+import { OfflineIndicator } from './pwa/OfflineIndicator';
+
+function resolveAppModeFromUrl(): 'website' | 'app' | 'emulator' {
+  const params = new URLSearchParams(window.location.search);
+  if (params.has('emulator') || window.location.pathname.startsWith('/emulator')) {
+    return 'emulator';
+  }
+  if (params.has('autostart') || window.location.pathname.startsWith('/app')) {
+    return 'app';
+  }
+  return 'website';
+}
 
 export default function App() {
-  const [appMode, setAppMode] = useState<'website' | 'app'>(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('autostart') || window.location.pathname.startsWith('/app')) {
-      return 'app';
-    }
-    return 'website';
-  });
+  const [appMode, setAppMode] = useState<'website' | 'app' | 'emulator'>(resolveAppModeFromUrl);
   const [darkMode, setDarkMode] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [workspace, setWorkspace] = useState<WorkspacePayload | null>(null);
@@ -76,12 +83,7 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has('autostart') || window.location.pathname.startsWith('/app')) {
-        setAppMode('app');
-      } else {
-        setAppMode('website');
-      }
+      setAppMode(resolveAppModeFromUrl());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -91,6 +93,14 @@ export default function App() {
     setAppMode('app');
     if (!window.location.pathname.startsWith('/app')) {
       window.history.pushState({}, '', '/app');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const openEmulator = useCallback(() => {
+    setAppMode('emulator');
+    if (!window.location.pathname.startsWith('/emulator')) {
+      window.history.pushState({}, '', '/emulator');
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -209,23 +219,42 @@ export default function App() {
     return list;
   }, [workspace]);
 
+  if (appMode === 'emulator') {
+    return (
+      <>
+        <MobileEmulatorStudio
+          onBackToWebsite={backToWebsite}
+          onOpenBookingApp={openBookingApp}
+        />
+        <OfflineIndicator />
+      </>
+    );
+  }
+
   if (appMode === 'website') {
     return (
-      <SamriddhiWebsite
-        websiteConfig={websiteConfig}
-        onOpenBookingApp={openBookingApp}
-      />
+      <>
+        <SamriddhiWebsite
+          websiteConfig={websiteConfig}
+          onOpenBookingApp={openBookingApp}
+          onOpenEmulator={openEmulator}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
   if (!user) {
     return (
-      <AuthScreen
-        darkMode={darkMode}
-        onToggleDark={() => setDarkMode((d) => !d)}
-        onAuthenticated={handleAuthenticated}
-        onBackToWebsite={backToWebsite}
-      />
+      <>
+        <AuthScreen
+          darkMode={darkMode}
+          onToggleDark={() => setDarkMode((d) => !d)}
+          onAuthenticated={handleAuthenticated}
+          onBackToWebsite={backToWebsite}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -464,6 +493,7 @@ export default function App() {
           onImported={loadWorkspace}
         />
       )}
+      <OfflineIndicator />
     </AppShell>
   );
 }

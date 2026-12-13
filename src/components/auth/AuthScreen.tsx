@@ -14,6 +14,7 @@ import type { AgencySettings, AuthUser, DevEmailMessage, UserRole } from '../../
 import { ROLE_LABELS } from '../../types/tms';
 import { tmsApi } from '../../utils/apiClient';
 import { MandalaWatermark } from '../website/MandalaWatermark';
+import { PWAInstallButton } from '../../pwa/PWAInstallPrompt';
 
 interface AuthScreenProps {
   darkMode: boolean;
@@ -36,6 +37,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   >(null);
   const [smtpConfigured, setSmtpConfigured] = useState(false);
   const [previewEnabled, setPreviewEnabled] = useState(false);
+  const [ownerSetupRequired, setOwnerSetupRequired] = useState(false);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -59,6 +61,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         setBranding(res.branding);
         setSmtpConfigured(res.smtpConfigured);
         setPreviewEnabled(res.previewLoginEnabled);
+        setOwnerSetupRequired(Boolean(res.ownerSetupRequired));
         if (res.previewLoginEnabled) {
           setEmail((prev) => prev || 'alok@samriddhitravels.in');
           setPassword((prev) => prev || 'password123');
@@ -100,6 +103,26 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       onAuthenticated(res.token, res.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSetupOwner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (password !== confirmPassword) {
+      setError('Password and Confirm Password do not match.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await tmsApi.setupOwner({ full_name: fullName, email, password });
+      setOwnerSetupRequired(false);
+      onAuthenticated(res.token, res.user);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Owner setup failed.');
     } finally {
       setLoading(false);
     }
@@ -238,15 +261,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <PWAInstallButton variant="compact" hideOnMobile />
             {onBackToWebsite && (
               <button
                 type="button"
                 onClick={onBackToWebsite}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 dark:border-slate-700 text-[var(--st-teal-mid)] dark:text-slate-200 hover:bg-[var(--st-teal-mid)]/5 dark:hover:bg-slate-800 transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-semibold rounded-lg border border-[var(--st-teal-mid)]/25 dark:border-slate-700 text-[var(--st-teal-mid)] dark:text-slate-200 hover:bg-[var(--st-teal-mid)]/5 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                Back to Website
+                <span className="hidden sm:inline">Back to Website</span>
+                <span className="sm:hidden">Website</span>
               </button>
             )}
             <button
@@ -364,34 +389,36 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   Samriddhi Travels · Portal Access
                 </p>
                 <h2 className="font-serif-display text-xl font-bold text-white">
-                  Sign In to Booking &amp; Fleet App
+                  {ownerSetupRequired ? 'First-Run Owner Account Setup' : 'Sign In to Booking & Fleet App'}
                 </h2>
               </div>
             </div>
             <div className="p-6 sm:p-8">
-            <div className="flex items-center gap-1 p-1 bg-[var(--st-sand)] dark:bg-slate-800/80 rounded-lg mb-6 overflow-x-auto">
-              {(
-                [
-                  ['login', 'Password Login'],
-                  ['otp_login', 'Email OTP'],
-                  ['register', 'Register'],
-                  ['recover', 'Recover'],
-                ] as [AuthTab, string][]
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => resetFormState(id)}
-                  className={`flex-1 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
-                    tab === id
-                      ? 'bg-white dark:bg-slate-900 text-[var(--st-primary)] dark:text-white font-semibold shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-[var(--st-secondary)] dark:hover:text-white'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {!ownerSetupRequired && (
+              <div className="flex items-center gap-1 p-1 bg-[var(--st-sand)] dark:bg-slate-800/80 rounded-lg mb-6 overflow-x-auto">
+                {(
+                  [
+                    ['login', 'Password Login'],
+                    ['otp_login', 'Email OTP'],
+                    ['register', 'Register'],
+                    ['recover', 'Recover'],
+                  ] as [AuthTab, string][]
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => resetFormState(id)}
+                    className={`flex-1 px-3 py-2 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${
+                      tab === id
+                        ? 'bg-white dark:bg-slate-900 text-[var(--st-primary)] dark:text-white font-semibold shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-[var(--st-secondary)] dark:hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {error && (
               <div
@@ -407,8 +434,82 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
             )}
 
+            {ownerSetupRequired && (
+              <form onSubmit={handleSetupOwner} className="space-y-4">
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  No active Owner account is configured yet. Create your agency Owner credentials below to secure and open the portal.
+                </p>
+                <div>
+                  <label htmlFor="setup-owner-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Owner Full Name
+                  </label>
+                  <input
+                    id="setup-owner-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="e.g. Alok Misra"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="setup-owner-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                    Owner Email Address
+                  </label>
+                  <input
+                    id="setup-owner-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="alok@samriddhitravels.in"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-slate-900 dark:focus:ring-amber-500"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="setup-owner-pass" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                      Password (8+ chars)
+                    </label>
+                    <input
+                      id="setup-owner-pass"
+                      type="password"
+                      required
+                      minLength={8}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="setup-owner-confirm" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+                      Confirm Password
+                    </label>
+                    <input
+                      id="setup-owner-confirm"
+                      type="password"
+                      required
+                      minLength={8}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-amber-400 disabled:opacity-50 transition-colors"
+                >
+                  {loading ? 'Creating Owner Account...' : 'Complete Owner Setup & Sign In'}
+                </button>
+              </form>
+            )}
+
             {/* TAB 1: Email + Password Login */}
-            {tab === 'login' && (
+            {!ownerSetupRequired && tab === 'login' && (
               <form onSubmit={handlePasswordLogin} className="space-y-4">
                 <div>
                   <label htmlFor="login-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
@@ -449,7 +550,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )}
 
             {/* TAB 2: Passwordless Email OTP Login */}
-            {tab === 'otp_login' && (
+            {!ownerSetupRequired && tab === 'otp_login' && (
               <form onSubmit={(e) => handleVerifyOtp(e, 'login')} className="space-y-4">
                 <div>
                   <label htmlFor="otp-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
@@ -506,7 +607,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )}
 
             {/* TAB 3: Registration with Mandatory 6-Digit OTP */}
-            {tab === 'register' && (
+            {!ownerSetupRequired && tab === 'register' && (
               <form
                 onSubmit={otpStage ? (e) => handleVerifyOtp(e, 'register') : handleRegister}
                 className="space-y-4"
@@ -624,7 +725,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )}
 
             {/* TAB 4: Forgot Password Recovery */}
-            {tab === 'recover' && (
+            {!ownerSetupRequired && tab === 'recover' && (
               <form onSubmit={handleResetPassword} className="space-y-4">
                 <div>
                   <label htmlFor="rec-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
