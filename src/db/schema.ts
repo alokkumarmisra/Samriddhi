@@ -95,6 +95,7 @@ export function initializeDatabaseSchema() {
       driver_code TEXT NOT NULL,
       full_name TEXT NOT NULL,
       mobile TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
       licence_number TEXT NOT NULL,
       licence_expiry TEXT NOT NULL,
       emergency_contact TEXT NOT NULL DEFAULT '',
@@ -251,6 +252,17 @@ export function initializeDatabaseSchema() {
     `ALTER TABLE bookings ADD COLUMN booking_type TEXT NOT NULL DEFAULT 'Outstation'`,
     `ALTER TABLE bookings ADD COLUMN extra_charges REAL NOT NULL DEFAULT 0`,
     `ALTER TABLE bookings ADD COLUMN discount_amount REAL NOT NULL DEFAULT 0`,
+    `ALTER TABLE drivers ADD COLUMN email TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE drivers ADD COLUMN address TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE drivers ADD COLUMN licence_number TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE drivers ADD COLUMN licence_expiry TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE drivers ADD COLUMN emergency_contact TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE drivers ADD COLUMN joining_date TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE drivers ADD COLUMN salary_type TEXT NOT NULL DEFAULT 'Monthly'`,
+    `ALTER TABLE drivers ADD COLUMN monthly_salary REAL NOT NULL DEFAULT 0`,
+    `ALTER TABLE drivers ADD COLUMN per_trip_rate REAL NOT NULL DEFAULT 0`,
+    `ALTER TABLE drivers ADD COLUMN daily_allowance REAL NOT NULL DEFAULT 400`,
+    `ALTER TABLE drivers ADD COLUMN bank_details TEXT NOT NULL DEFAULT ''`,
   ];
   for (const sql of safeMigrations) {
     try {
