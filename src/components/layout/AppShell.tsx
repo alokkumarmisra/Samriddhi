@@ -37,7 +37,6 @@ interface AppShellProps {
   onToggleDark: () => void;
   notifications: NotificationItem[];
   onQuickNewBooking?: () => void;
-  onOpenExcelImport?: () => void;
   onBackToWebsite?: () => void;
   onLogout: () => void;
   children: React.ReactNode;
@@ -69,7 +68,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   onToggleDark,
   notifications,
   onQuickNewBooking,
-  onOpenExcelImport,
   onBackToWebsite,
   onLogout,
   children,
@@ -84,8 +82,6 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const canQuickBook =
     user.role === 'owner' || user.role === 'admin' || user.role === 'booking_manager';
-  const canImportExcel =
-    user.role === 'owner' || user.role === 'admin' || user.role === 'accountant';
 
   const mobileBottomNav = visibleNav.slice(0, 5);
 
@@ -290,18 +286,6 @@ export const AppShell: React.FC<AppShellProps> = ({
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
-
-            {canImportExcel && onOpenExcelImport && (
-              <button
-                type="button"
-                onClick={onOpenExcelImport}
-                aria-label="Import 3-sheet Excel workbook"
-                className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Excel Sync</span>
-              </button>
-            )}
 
             {canQuickBook && onQuickNewBooking && (
               <button

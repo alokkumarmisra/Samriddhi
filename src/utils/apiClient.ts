@@ -204,6 +204,13 @@ export const tmsApi = {
 
   downloadBackup: () => apiFetch<Record<string, unknown>>('/api/admin/backup'),
 
+  cleanSystem: () =>
+    apiFetch<{
+      ok: boolean;
+      message: string;
+      deleted: Record<string, number>;
+    }>('/api/system/clean', { method: 'POST' }),
+
   createCustomer: (payload: Partial<Customer>) =>
     apiFetch<{ customer: Customer }>('/api/customers', { method: 'POST', body: JSON.stringify(payload) }),
 
@@ -257,6 +264,12 @@ export const tmsApi = {
       body: JSON.stringify(payload),
     }),
 
+  updateTrip: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<{ trip: Trip }>(`/api/trips/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
   syncDriverOfflineQueue: (items: OfflineSyncItem[]) =>
     apiFetch<{ results: Array<{ idempotency_key: string; status: 'SYNCED' | 'CONFLICT'; message?: string }> }>(
       '/api/driver/sync',
@@ -266,9 +279,21 @@ export const tmsApi = {
   createExpense: (payload: Partial<Expense>) =>
     apiFetch<{ expense: Expense }>('/api/expenses', { method: 'POST', body: JSON.stringify(payload) }),
 
+  updateExpense: (id: string, payload: Partial<Expense>) =>
+    apiFetch<{ expense: Expense }>(`/api/expenses/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
   recordCustomerPayment: (payload: Record<string, unknown>) =>
     apiFetch<{ payment: CustomerPayment }>('/api/payments/customer', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateCustomerPayment: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<{ payment: CustomerPayment }>(`/api/payments/customer/${encodeURIComponent(id)}`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     }),
 
@@ -278,15 +303,33 @@ export const tmsApi = {
       body: JSON.stringify(payload),
     }),
 
+  updateDriverPayment: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<{ payment: DriverPayment }>(`/api/payments/driver/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
   createDocument: (payload: { doc_type: 'quotation' | 'invoice'; booking_id: string }) =>
     apiFetch<{ document: DocumentRecord }>('/api/documents', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
+  updateDocument: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<{ document: DocumentRecord }>(`/api/documents/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
   createBalanceSheetEntry: (payload: Partial<BalanceSheetEntry>) =>
     apiFetch<{ entry: BalanceSheetEntry }>('/api/balance-sheet', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateBalanceSheetEntry: (id: string, payload: Partial<BalanceSheetEntry>) =>
+    apiFetch<{ entry: BalanceSheetEntry }>(`/api/balance-sheet/${encodeURIComponent(id)}`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     }),
 
@@ -305,6 +348,12 @@ export const tmsApi = {
       body: JSON.stringify({ status }),
     }),
 
+  updateAdvanceBooking: (id: string, payload: Partial<AdvanceBooking>) =>
+    apiFetch<{ advance_booking: AdvanceBooking }>(`/api/advance-bookings/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+
   convertAdvanceBooking: (id: string) =>
     apiFetch<{ ok: boolean; booking_id: string; booking_number?: string; trip_id?: string; alreadyConverted?: boolean }>(
       `/api/advance-bookings/${encodeURIComponent(id)}/convert`,
@@ -314,8 +363,23 @@ export const tmsApi = {
   deleteAdvanceBooking: (id: string) =>
     apiFetch<{ ok: boolean }>(`/api/advance-bookings/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // Workbook / Google Sheet Import
+  fetchGoogleSheetWorkbook: (url: string) =>
+    apiFetch<{
+      ok: boolean;
+      source_url: string;
+      bookingInfoRows: unknown[];
+      balanceSheetRows: unknown[];
+      advanceBookingRows: unknown[];
+      ignoredSheets: Array<{ name: string; reason: string }>;
+    }>('/api/workbook/fetch-google-sheet', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    }),
+
   importThreeSheetWorkbook: (payload: {
     mode: 'merge' | 'replace';
+    source?: 'system' | 'excel_import' | 'google_sheet';
     bookingInfoRows: unknown[];
     balanceSheetRows: unknown[];
     advanceBookingRows: unknown[];

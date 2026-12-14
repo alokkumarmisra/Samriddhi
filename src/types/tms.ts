@@ -20,7 +20,7 @@ export type NavSection =
   | 'reports'
   | 'driver_mode'
   | 'website_admin'
-  | 'settings';
+  | 'settings'
 
 export type BookingCategory =
   | 'One Way'
@@ -226,6 +226,7 @@ export interface Booking {
   remaining_balance: number;
   status: BookingStatus;
   special_instructions: string;
+  data_source?: 'system' | 'excel_import' | 'google_sheet';
   created_at: string;
   updated_at: string;
 }
@@ -354,6 +355,7 @@ export interface BalanceSheetEntry {
   running_balance: number;
   status: 'Settled' | 'Pending';
   source_sheet: string;
+  data_source?: 'system' | 'excel_import' | 'google_sheet';
   created_at: string;
 }
 
@@ -379,6 +381,7 @@ export interface AdvanceBooking {
   received_by: string;
   status: 'Confirmed' | 'Converted' | 'Cancelled';
   notes: string;
+  data_source?: 'system' | 'excel_import' | 'google_sheet';
   converted_booking_id?: string | null;
   created_at: string;
 }

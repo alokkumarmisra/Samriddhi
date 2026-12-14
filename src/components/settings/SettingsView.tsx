@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Download, Save, Shield, UserPlus } from 'lucide-react';
-import type { AgencySettings, AuditLog, AuthUser, Driver, UserRole } from '../../types/tms';
+import { AlertCircle, Download, FileSpreadsheet, Save, Shield, Trash2, UserPlus, X } from 'lucide-react';
+import type { AdvanceBooking, AgencySettings, AuditLog, AuthUser, BalanceSheetEntry, Booking, Driver, UserRole } from '../../types/tms';
 import { ROLE_LABELS } from '../../types/tms';
 import { formatINDateTime } from '../../utils/formatters';
 import { tmsApi } from '../../utils/apiClient';
 import type { WebsiteConfig } from '../../utils/websiteCatalog';
 import { WebsiteAdminPanel } from '../admin/WebsiteAdminPanel';
+import { ExcelWorkbookImportModal } from '../workbook/ExcelWorkbookImportModal';
 
 interface SettingsViewProps {
   currentUser: AuthUser;
@@ -17,6 +18,9 @@ interface SettingsViewProps {
   websiteConfig?: WebsiteConfig;
   onWebsiteConfigSaved?: (next: WebsiteConfig) => void;
   onOpenPublicWebsite?: () => void;
+  bookings?: Booking[];
+  balanceSheetEntries?: BalanceSheetEntry[];
+  advanceBookings?: AdvanceBooking[];
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
@@ -29,12 +33,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   websiteConfig,
   onWebsiteConfigSaved,
   onOpenPublicWebsite,
+  bookings = [],
+  balanceSheetEntries = [],
+  advanceBookings = [],
 }) => {
   const [tab, setTab] = useState<'branding' | 'website' | 'users' | 'audit' | 'stack'>('branding');
   const [form, setForm] = useState<AgencySettings>(settings);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [cleanConfirm, setCleanConfirm] = useState(false);
+  const [cleanConfirmText, setCleanConfirmText] = useState('');
+  const [cleanSaving, setCleanSaving] = useState(false);
+  const [excelImportOpen, setExcelImportOpen] = useState(false);
 
   const [inviteForm, setInviteForm] = useState({
     full_name: '',
@@ -119,6 +130,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     }
   };
 
+  const handleCleanSystem = async () => {
+    setCleanSaving(true);
+    setError('');
+    setNotice('');
+    setCleanConfirm(false);
+    try {
+      const res = await tmsApi.cleanSystem();
+      // onRefresh may fail with 401 if the session was invalidated; treat clean as success regardless
+      try {
+        await onRefresh();
+      } catch {
+        // Session may have been wiped; clean still succeeded
+      }
+      setNotice(
+        `System cleaned. ${res.message} Deleted records: ${JSON.stringify(res.deleted)}.`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to clean system.');
+    } finally {
+      setCleanSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -158,6 +192,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Download className="w-3.5 h-3.5" /> Export JSON Backup
           </button>
         )}
+        {currentUser.role === 'owner' && (
+          <button
+            type="button"
+            onClick={() => {
+              setCleanConfirmText('');
+              setCleanConfirm(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-red-500 dark:border-red-500 bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-950/40"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Clean System
+          </button>
+        )}
       </div>
 
       {error && (
@@ -171,8 +217,83 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       )}
 
+      {/* Clean System Confirmation Dialog */}
+      {cleanConfirm && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-red-700 dark:text-red-400 flex items-center gap-2">
+                <AlertCircle className="w-5 h-5" /> Clean System
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCleanConfirm(false)}
+                aria-label="Close clean system dialog"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-slate-600 dark:text-slate-400 text-xs">
+              This will permanently delete all customers, drivers, vehicles, bookings, trips,
+              expenses, payments, documents, and audit logs. Only the Owner / Super Admin account
+              and agency profile settings will be preserved. This action cannot be undone.
+            </p>
+            <div className="pt-4">
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-2">
+                Type <span className="font-mono text-red-600 dark:text-red-400">CLEAN</span> to confirm:
+              </label>
+              <input
+                type="text"
+                value={cleanConfirmText}
+                onChange={(e) => setCleanConfirmText(e.target.value.toUpperCase())}
+                className="w-full px-3 py-2 text-center font-mono text-xs uppercase border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 focus:ring-2 focus:ring-red-500 outline-none"
+                maxLength={5}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-3">
+              <button
+                type="button"
+                onClick={() => setCleanConfirm(false)}
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleCleanSystem}
+                disabled={cleanSaving || cleanConfirmText !== 'CLEAN'}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {cleanSaving ? 'Cleaning...' : 'Confirm Clean System'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* TAB 1: Agency Configuration & Branding */}
       {tab === 'branding' && (
+        <>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              Excel Import
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Import data from a Google Sheet link or Excel file (Booking Info, Balance Sheet, Advance Booking). Data is appended/merged into the system.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExcelImportOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold w-fit"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Excel Import
+          </button>
+        </div>
+
         <form
           onSubmit={handleSaveSettings}
           className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5 text-xs"
@@ -351,6 +472,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </button>
           </div>
         </form>
+        </>
       )}
 
       {tab === 'website' && websiteConfig && onWebsiteConfigSaved && (
@@ -518,6 +640,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             ))}
           </div>
         </div>
+      )}
+
+      {excelImportOpen && (
+        <ExcelWorkbookImportModal
+          bookings={bookings}
+          balanceSheetEntries={balanceSheetEntries}
+          advanceBookings={advanceBookings}
+          onClose={() => setExcelImportOpen(false)}
+          onImported={onRefresh}
+        />
       )}
     </div>
   );

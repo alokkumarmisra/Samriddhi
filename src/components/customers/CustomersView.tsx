@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Plus, Search, X } from 'lucide-react';
+import { CalendarPlus, Check, Edit, Plus, Search, X } from 'lucide-react';
 import type { Booking, Customer, CustomerPayment } from '../../types/tms';
 import { calculateNetCustomerReceived } from '../../utils/calculations';
 import { formatINDate, formatINR, formatIndianMobile } from '../../utils/formatters';
@@ -27,6 +27,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(customers[0]?.id || null);
   const [modalOpen, setModalOpen] = useState(Boolean(autoOpenModal));
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -104,6 +105,49 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
     }
   };
 
+  const openEditCustomer = (c: Customer) => {
+    setEditingId(c.id);
+    setForm({
+      full_name: c.full_name,
+      mobile: c.mobile,
+      whatsapp: c.whatsapp || '',
+      email: c.email || '',
+      address: c.address || '',
+      gst_number: c.gst_number || '',
+      company_name: c.company_name || '',
+      category: c.category,
+      notes: c.notes || '',
+    });
+    setModalOpen(true);
+    setError('');
+  };
+
+  const handleUpdateCustomer = async (id: string) => {
+    setSaving(true);
+    setError('');
+    try {
+      await tmsApi.updateCustomer(id, form);
+      await onRefresh();
+      setEditingId(null);
+      setForm({
+        full_name: '',
+        mobile: '',
+        whatsapp: '',
+        email: '',
+        address: '',
+        gst_number: '',
+        company_name: '',
+        category: 'Individual',
+        notes: '',
+      });
+      setModalOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update customer.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -148,10 +192,23 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-                      {c.full_name}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500">{c.customer_code}</span>
+                    <div className="min-w-0">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                        {c.full_name}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500">{c.customer_code}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditCustomer(c);
+                      }}
+                      disabled={editingId !== null && editingId !== c.id}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      {editingId === c.id ? <Check className="w-3 h-3 animate-spin" /> : <Edit className="w-3 h-3" />}
+                    </button>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {formatIndianMobile(c.mobile)} · {c.category}
@@ -193,6 +250,19 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 whitespace-nowrap shrink-0"
                 >
                   <CalendarPlus className="w-3.5 h-3.5" /> Repeat Booking
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openEditCustomer(selectedCustomer!)}
+                  disabled={editingId !== null && editingId !== selectedCustomer?.id}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 whitespace-nowrap shrink-0"
+                >
+                  {editingId === selectedCustomer?.id ? (
+                    <Check className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Edit className="w-3 h-3" />
+                  )}
+                  Edit
                 </button>
               </div>
 
@@ -279,18 +349,30 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
         </div>
       </div>
 
-      {/* Add Customer Modal */}
+      {/* Add / Edit Customer Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-lg p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">Add New Customer</h2>
+              <h2 className="text-base font-bold">
+                {editingId ? 'Edit Customer' : 'Add New Customer'}
+              </h2>
               <button type="button" onClick={() => setModalOpen(false)} aria-label="Close customer modal">
                 <X className="w-4 h-4" />
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
-            <form onSubmit={handleSave} className="space-y-3 text-xs">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (editingId) {
+                  handleUpdateCustomer(editingId);
+                } else {
+                  handleSave(e);
+                }
+              }}
+              className="space-y-3 text-xs"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="c-name" className="block font-medium mb-1">Full Name *</label>
@@ -329,7 +411,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
               <div className="flex justify-end gap-2 pt-3">
                 <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700">Cancel</button>
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold">
-                  {saving ? 'Saving...' : 'Save Customer'}
+                  {saving ? 'Saving...' : editingId ? 'Update Customer' : 'Save Customer'}
                 </button>
               </div>
             </form>

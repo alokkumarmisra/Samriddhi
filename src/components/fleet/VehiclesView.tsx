@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Car, Plus, Wrench, X } from 'lucide-react';
+import { Car, Check, Edit, Plus, Wrench, X } from 'lucide-react';
 import type { Booking, Driver, Expense, Vehicle, VehicleMaintenance } from '../../types/tms';
 import { getExpiryStatus } from '../../utils/calculations';
 import { formatINDate, formatINR } from '../../utils/formatters';
@@ -36,6 +36,7 @@ export const VehiclesView: React.FC<VehiclesViewProps> = ({
 }) => {
   const [tab, setTab] = useState<'fleet' | 'calendar' | 'maintenance'>('fleet');
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [mntVehicle, setMntVehicle] = useState<Vehicle | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -114,6 +115,68 @@ export const VehiclesView: React.FC<VehiclesViewProps> = ({
       setAddModalOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add vehicle.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEditVehicle = (v: Vehicle) => {
+    setEditingId(v.id);
+    setForm({
+      registration_number: v.registration_number,
+      vehicle_name: v.vehicle_name,
+      category: v.category,
+      custom_category: '',
+      seating_capacity: v.seating_capacity,
+      model_year: v.model_year,
+      fuel_type: v.fuel_type,
+      current_km: v.current_km,
+      default_per_km_rate: v.default_per_km_rate,
+      insurance_expiry: v.insurance_expiry,
+      fitness_expiry: v.fitness_expiry,
+      permit_expiry: v.permit_expiry,
+      puc_expiry: v.puc_expiry,
+      assigned_driver_id: v.assigned_driver_id || '',
+      status: v.status,
+      notes: v.notes || '',
+    });
+    setAddModalOpen(true);
+    setError('');
+  };
+
+  const handleUpdateVehicle = async (id: string) => {
+    setSaving(true);
+    setError('');
+    try {
+      const finalCategory = form.custom_category.trim() || form.category;
+      await tmsApi.updateVehicle(id, {
+        ...form,
+        category: finalCategory,
+        assigned_driver_id: form.assigned_driver_id || null,
+      });
+      await onRefresh();
+      setEditingId(null);
+      setAddModalOpen(false);
+      setForm({
+        registration_number: '',
+        vehicle_name: '',
+        category: 'Innova',
+        custom_category: '',
+        seating_capacity: 7,
+        model_year: '2025',
+        fuel_type: 'Diesel',
+        current_km: 0,
+        default_per_km_rate: 18,
+        insurance_expiry: '',
+        fitness_expiry: '',
+        permit_expiry: '',
+        puc_expiry: '',
+        assigned_driver_id: '',
+        status: 'Available',
+        notes: '',
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update vehicle.');
     } finally {
       setSaving(false);
     }
@@ -259,16 +322,27 @@ export const VehiclesView: React.FC<VehiclesViewProps> = ({
                         {formatINR(net)}
                       </strong>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMntVehicle(v);
-                        setMntForm((f) => ({ ...f, odometer_km: v.current_km }));
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
-                    >
-                      <Wrench className="w-3 h-3" /> Log Service
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditVehicle(v)}
+                        disabled={editingId !== null && editingId !== v.id}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium text-slate-700 dark:text-slate-300"
+                      >
+                        {editingId === v.id ? <Check className="w-3 h-3 animate-spin" /> : <Edit className="w-3 h-3" />}
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMntVehicle(v);
+                          setMntForm((f) => ({ ...f, odometer_km: v.current_km }));
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 font-medium"
+                      >
+                        <Wrench className="w-3 h-3" /> Log Service
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>
@@ -370,18 +444,30 @@ export const VehiclesView: React.FC<VehiclesViewProps> = ({
         </div>
       )}
 
-      {/* Add Vehicle Modal */}
+      {/* Add / Edit Vehicle Modal */}
       {addModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">Add Fleet Vehicle</h2>
-              <button type="button" onClick={() => setAddModalOpen(false)} aria-label="Close add vehicle modal">
+              <h2 className="text-base font-bold">
+                {editingId ? 'Edit Fleet Vehicle' : 'Add Fleet Vehicle'}
+              </h2>
+              <button type="button" onClick={() => setAddModalOpen(false)} aria-label="Close vehicle modal">
                 <X className="w-4 h-4" />
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
-            <form onSubmit={handleAddVehicle} className="space-y-3 text-xs">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (editingId) {
+                  handleUpdateVehicle(editingId);
+                } else {
+                  handleAddVehicle(e);
+                }
+              }}
+              className="space-y-3 text-xs"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="v-reg" className="block font-medium mb-1">Registration Number *</label>
@@ -429,7 +515,7 @@ export const VehiclesView: React.FC<VehiclesViewProps> = ({
               <div className="flex justify-end gap-2 pt-3">
                 <button type="button" onClick={() => setAddModalOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700">Cancel</button>
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold">
-                  {saving ? 'Saving...' : 'Add Vehicle'}
+                  {saving ? 'Saving...' : editingId ? 'Update Vehicle' : 'Add Vehicle'}
                 </button>
               </div>
             </form>

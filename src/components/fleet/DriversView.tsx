@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Check, Edit, Plus, X } from 'lucide-react';
 import type { Driver, DriverPayment, Trip } from '../../types/tms';
 import { getExpiryStatus } from '../../utils/calculations';
 import { formatINDate, formatINR, formatIndianMobile } from '../../utils/formatters';
@@ -20,6 +20,7 @@ export const DriversView: React.FC<DriversViewProps> = ({
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(drivers[0]?.id || null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -72,6 +73,57 @@ export const DriversView: React.FC<DriversViewProps> = ({
     }
   };
 
+  const openEditDriver = (d: Driver) => {
+    setEditingId(d.id);
+    setForm({
+      full_name: d.full_name,
+      mobile: d.mobile,
+      email: d.email || '',
+      address: d.address || '',
+      licence_number: d.licence_number || '',
+      licence_expiry: d.licence_expiry || '',
+      emergency_contact: d.emergency_contact || '',
+      joining_date: d.joining_date || new Date().toISOString().slice(0, 10),
+      salary_type: d.salary_type,
+      monthly_salary: d.monthly_salary,
+      per_trip_rate: d.per_trip_rate,
+      daily_allowance: d.daily_allowance,
+      bank_details: d.bank_details || '',
+    });
+    setModalOpen(true);
+    setError('');
+  };
+
+  const handleUpdateDriver = async (id: string) => {
+    setSaving(true);
+    setError('');
+    try {
+      await tmsApi.updateDriver(id, form);
+      await onRefresh();
+      setEditingId(null);
+      setModalOpen(false);
+      setForm({
+        full_name: '',
+        mobile: '',
+        email: '',
+        address: '',
+        licence_number: '',
+        licence_expiry: '',
+        emergency_contact: '',
+        joining_date: new Date().toISOString().slice(0, 10),
+        salary_type: 'Monthly',
+        monthly_salary: 18000,
+        per_trip_rate: 500,
+        daily_allowance: 400,
+        bank_details: '',
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update driver.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
@@ -84,6 +136,19 @@ export const DriversView: React.FC<DriversViewProps> = ({
           className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950"
         >
           <Plus className="w-3.5 h-3.5" /> Add Driver
+        </button>
+        <button
+          type="button"
+          onClick={() => openEditDriver(selected!)}
+          disabled={editingId !== null && editingId !== selected?.id}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 whitespace-nowrap"
+        >
+          {editingId === selected?.id ? (
+            <Check className="w-3 h-3 animate-spin" />
+          ) : (
+            <Edit className="w-3 h-3" />
+          )}
+          Edit
         </button>
       </div>
 
@@ -106,19 +171,32 @@ export const DriversView: React.FC<DriversViewProps> = ({
                       : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white">{d.full_name}</span>
-                    <span
-                      className={`text-xs font-medium ${
-                        d.status === 'Available'
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : d.status === 'On Trip'
-                          ? 'text-amber-700 dark:text-amber-400'
-                          : 'text-slate-500'
-                      }`}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white">{d.full_name}</span>
+                      <span
+                        className={`text-xs font-medium ${
+                          d.status === 'Available'
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : d.status === 'On Trip'
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {d.status}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditDriver(d);
+                      }}
+                      disabled={editingId !== null && editingId !== d.id}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium text-slate-700 dark:text-slate-300"
                     >
-                      {d.status}
-                    </span>
+                      {editingId === d.id ? <Check className="w-3 h-3 animate-spin" /> : <Edit className="w-3 h-3" />}
+                    </button>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5 font-mono">
                     {d.driver_code} · {formatIndianMobile(d.mobile)} · {d.salary_type}
@@ -201,13 +279,25 @@ export const DriversView: React.FC<DriversViewProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-lg p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">Add Driver</h2>
+              <h2 className="text-base font-bold">
+                {editingId ? 'Edit Driver' : 'Add Driver'}
+              </h2>
               <button type="button" onClick={() => setModalOpen(false)} aria-label="Close driver modal">
                 <X className="w-4 h-4" />
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
-            <form onSubmit={handleCreate} className="space-y-3 text-xs">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (editingId) {
+                  handleUpdateDriver(editingId);
+                } else {
+                  handleCreate(e);
+                }
+              }}
+              className="space-y-3 text-xs"
+            >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="d-name" className="block font-medium mb-1">Full Name *</label>
@@ -241,7 +331,7 @@ export const DriversView: React.FC<DriversViewProps> = ({
               <div className="flex justify-end gap-2 pt-3">
                 <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700">Cancel</button>
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold">
-                  {saving ? 'Saving...' : 'Save Driver'}
+                  {saving ? 'Saving...' : editingId ? 'Update Driver' : 'Save Driver'}
                 </button>
               </div>
             </form>

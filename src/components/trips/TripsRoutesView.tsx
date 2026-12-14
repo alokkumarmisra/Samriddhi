@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  Check,
+  Edit,
   ExternalLink,
   FileDown,
   MapPin,
   Play,
   Route,
   Search,
+  X,
 } from 'lucide-react';
 import type { AgencySettings, Driver, Trip, Vehicle } from '../../types/tms';
 import { formatDuration, formatINR, formatIndianMobile } from '../../utils/formatters';
@@ -48,6 +51,7 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
   const [tripNotes, setTripNotes] = useState('');
   const [opLoading, setOpLoading] = useState(false);
   const [opMessage, setOpMessage] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const filteredTrips = useMemo(() => {
     const q = tripSearch.trim().toLowerCase();
@@ -115,6 +119,43 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
       );
     } catch (err) {
       setOpMessage(err instanceof Error ? err.message : 'Operation failed.');
+    } finally {
+      setOpLoading(false);
+    }
+  };
+
+  const openEditTrip = (t: Trip) => {
+    setEditingId(t.id);
+    setStartOdo(String(t.starting_odometer || ''));
+    setCloseOdo(String(t.closing_odometer || ''));
+    setTripNotes(t.notes || '');
+    setPlannerOrigin(t.starting_location);
+    setPlannerDest(t.destination);
+    setPlannerStops((t.stops || []).map((s) => s.location).join(', '));
+  };
+
+  const handleUpdateTrip = async (id: string) => {
+    setOpLoading(true);
+    setOpMessage('');
+    try {
+      await tmsApi.updateTrip(id, {
+        starting_location: plannerOrigin,
+        destination: plannerDest,
+        stops_json: plannerStops
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .map((location, idx) => ({ sequence: idx + 1, location })),
+        starting_odometer: Number(startOdo) || 0,
+        closing_odometer: Number(closeOdo) || 0,
+        notes: tripNotes,
+        status: selectedTrip?.status || 'Scheduled',
+      });
+      await onRefresh();
+      setEditingId(null);
+      setOpMessage('Trip updated successfully.');
+    } catch (err) {
+      setOpMessage(err instanceof Error ? err.message : 'Failed to update trip.');
     } finally {
       setOpLoading(false);
     }
@@ -271,6 +312,20 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
                   <p className="text-[11px] text-slate-500 mt-0.5 truncate">
                     {t.customer_name || 'Guest'} · {veh ? veh.registration_number : 'No Vehicle'} · {drv ? drv.full_name : 'No Driver'}
                   </p>
+                  <div className="mt-2 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditTrip(t);
+                      }}
+                      disabled={editingId !== null && editingId !== t.id}
+                      className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      {editingId === t.id ? <Check className="w-3 h-3 animate-spin" /> : <Edit className="w-3 h-3" />}
+                      Edit
+                    </button>
+                  </div>
                 </button>
               );
             })}
@@ -422,6 +477,126 @@ export const TripsRoutesView: React.FC<TripsRoutesViewProps> = ({
           )}
         </div>
       </div>
+
+      {/* Edit Trip Modal */}
+      {editingId && selectedTrip && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-lg p-6 space-y-4 text-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold">Edit Trip</h2>
+              <button type="button" onClick={() => setEditingId(null)} aria-label="Close edit trip">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {opMessage && <p className="text-xs text-slate-600 dark:text-slate-400">{opMessage}</p>}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleUpdateTrip(editingId!);
+              }}
+              className="space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="et-origin" className="block font-medium mb-1">Starting Location *</label>
+                  <input
+                    id="et-origin"
+                    required
+                    value={plannerOrigin}
+                    onChange={(e) => setPlannerOrigin(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="et-dest" className="block font-medium mb-1">Destination *</label>
+                  <input
+                    id="et-dest"
+                    required
+                    value={plannerDest}
+                    onChange={(e) => setPlannerDest(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="et-stops" className="block font-medium mb-1">Intermediate Stops (comma separated)</label>
+                  <input
+                    id="et-stops"
+                    value={plannerStops}
+                    onChange={(e) => setPlannerStops(e.target.value)}
+                    placeholder="Ayodhya, Barabanki"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="et-status" className="block font-medium mb-1">Status</label>
+                  <select
+                    id="et-status"
+                    value={selectedTrip.status}
+                    onChange={(e) => {
+                      // status is informational; lifecycle handled via operate buttons
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  >
+                    <option value="Scheduled">Scheduled</option>
+                    <option value="Started">Started</option>
+                    <option value="In Transit">In Transit</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="et-start-odo" className="block font-medium mb-1">Starting Odometer (KM)</label>
+                  <input
+                    id="et-start-odo"
+                    type="number"
+                    value={startOdo}
+                    onChange={(e) => setStartOdo(e.target.value)}
+                    className="w-full px-3 py-2 font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="et-close-odo" className="block font-medium mb-1">Closing Odometer (KM)</label>
+                  <input
+                    id="et-close-odo"
+                    type="number"
+                    value={closeOdo}
+                    onChange={(e) => setCloseOdo(e.target.value)}
+                    className="w-full px-3 py-2 font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="et-notes" className="block font-medium mb-1">Trip Notes</label>
+                <input
+                  id="et-notes"
+                  value={tripNotes}
+                  onChange={(e) => setTripNotes(e.target.value)}
+                  placeholder="Trip notes and special instructions"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingId(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={opLoading}
+                  className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold"
+                >
+                  {opLoading ? 'Updating...' : 'Update Trip'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

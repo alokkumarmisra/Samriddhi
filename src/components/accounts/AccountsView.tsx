@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Check, Edit, Plus, X } from 'lucide-react';
 import type {
   Booking,
   CustomerPayment,
@@ -43,6 +43,8 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   );
   const [custModal, setCustModal] = useState(false);
   const [drvModal, setDrvModal] = useState(false);
+  const [custEditingId, setCustEditingId] = useState<string | null>(null);
+  const [drvEditingId, setDrvEditingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -147,6 +149,67 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
       setDrvModal(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to record driver payout.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEditCustomerPayment = (p: CustomerPayment) => {
+    setCustEditingId(p.id);
+    setCustForm({
+      booking_id: p.booking_id,
+      payment_date: p.payment_date,
+      payment_type: p.payment_type,
+      amount: p.amount,
+      payment_method: p.payment_method,
+      reference_no: p.reference_no || '',
+      notes: p.notes || '',
+    });
+    setCustModal(true);
+    setError('');
+  };
+
+  const handleUpdateCustomerPayment = async (id: string) => {
+    setSaving(true);
+    setError('');
+    try {
+      await tmsApi.updateCustomerPayment(id, custForm);
+      await onRefresh();
+      setCustEditingId(null);
+      setCustModal(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update customer payment.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openEditDriverPayment = (p: DriverPayment) => {
+    setDrvEditingId(p.id);
+    setDrvForm({
+      driver_id: p.driver_id,
+      trip_id: p.trip_id || '',
+      payment_date: p.payment_date,
+      payment_type: p.payment_type,
+      amount: p.amount,
+      payment_method: p.payment_method,
+      reference_no: p.reference_no || '',
+      notes: p.notes || '',
+    });
+    setDrvModal(true);
+    setError('');
+  };
+
+  const handleUpdateDriverPayment = async (id: string) => {
+    setSaving(true);
+    setError('');
+    try {
+      await tmsApi.updateDriverPayment(id, { ...drvForm, trip_id: drvForm.trip_id || null });
+      await onRefresh();
+      setDrvEditingId(null);
+      setDrvModal(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update driver payment.');
     } finally {
       setSaving(false);
     }
@@ -348,6 +411,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 <th className="px-4 py-3 font-medium">Type & Method</th>
                 <th className="px-4 py-3 font-medium">Reference</th>
                 <th className="px-4 py-3 font-medium text-right">Amount</th>
+                <th className="px-4 py-3 font-medium text-right">Edit</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -366,6 +430,16 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     <td className={`px-4 py-3 font-mono text-right font-semibold ${p.payment_type === 'Refund' ? 'text-red-600' : 'text-emerald-700 dark:text-emerald-400'}`}>
                       {p.payment_type === 'Refund' ? '-' : '+'}
                       {formatINR(p.amount)}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditCustomerPayment(p)}
+                        disabled={custEditingId !== null && custEditingId !== p.id}
+                        className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 font-medium text-slate-700 dark:text-slate-300"
+                      >
+                        {custEditingId === p.id ? <Check className="w-3 h-3 animate-spin" /> : <Edit className="w-3 h-3" />}
+                      </button>
                     </td>
                   </tr>
                 );
@@ -387,6 +461,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 <th className="px-4 py-3 font-medium">Type & Method</th>
                 <th className="px-4 py-3 font-medium">Notes</th>
                 <th className="px-4 py-3 font-medium text-right">Amount</th>
+                <th className="px-4 py-3 font-medium text-right">Edit</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -400,6 +475,16 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                     <td className="px-4 py-3">{p.payment_type} · {p.payment_method}</td>
                     <td className="px-4 py-3 text-slate-500">{p.notes || '—'}</td>
                     <td className="px-4 py-3 font-mono text-right font-semibold">{formatINR(p.amount)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditDriverPayment(p)}
+                        disabled={drvEditingId !== null && drvEditingId !== p.id}
+                        className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 font-medium text-slate-700 dark:text-slate-300"
+                      >
+                        {drvEditingId === p.id ? <Check className="w-3 h-3 animate-spin" /> : <Edit className="w-3 h-3" />}
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
@@ -447,13 +532,25 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">Record Customer Payment / Refund</h2>
+              <h2 className="text-base font-bold">
+                {custEditingId ? 'Edit Customer Payment' : 'Record Customer Payment / Refund'}
+              </h2>
               <button type="button" onClick={() => setCustModal(false)} aria-label="Close payment modal">
                 <X className="w-4 h-4" />
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
-            <form onSubmit={handleRecordCustomerPayment} className="space-y-3 text-xs">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (custEditingId) {
+                  handleUpdateCustomerPayment(custEditingId);
+                } else {
+                  handleRecordCustomerPayment(e);
+                }
+              }}
+              className="space-y-3 text-xs"
+            >
               <div>
                 <label htmlFor="cp-bk" className="block font-medium mb-1">Booking *</label>
                 <select id="cp-bk" required value={custForm.booking_id} onChange={(e) => setCustForm({ ...custForm, booking_id: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
@@ -492,7 +589,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               <div className="flex justify-end gap-2 pt-3">
                 <button type="button" onClick={() => setCustModal(false)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700">Cancel</button>
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold">
-                  {saving ? 'Recording...' : 'Save Receipt'}
+                  {saving ? 'Recording...' : custEditingId ? 'Update Payment' : 'Save Receipt'}
                 </button>
               </div>
             </form>
@@ -505,13 +602,25 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">Record Driver Payment</h2>
+              <h2 className="text-base font-bold">
+                {drvEditingId ? 'Edit Driver Payment' : 'Record Driver Payment'}
+              </h2>
               <button type="button" onClick={() => setDrvModal(false)} aria-label="Close driver payout modal">
                 <X className="w-4 h-4" />
               </button>
             </div>
             {error && <p className="text-xs text-red-600">{error}</p>}
-            <form onSubmit={handleRecordDriverPayment} className="space-y-3 text-xs">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (drvEditingId) {
+                  handleUpdateDriverPayment(drvEditingId);
+                } else {
+                  handleRecordDriverPayment(e);
+                }
+              }}
+              className="space-y-3 text-xs"
+            >
               <div>
                 <label htmlFor="dp-drv" className="block font-medium mb-1">Driver *</label>
                 <select id="dp-drv" required value={drvForm.driver_id} onChange={(e) => setDrvForm({ ...drvForm, driver_id: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950">
@@ -549,7 +658,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
               <div className="flex justify-end gap-2 pt-3">
                 <button type="button" onClick={() => setDrvModal(false)} className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700">Cancel</button>
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold">
-                  {saving ? 'Recording...' : 'Save Voucher'}
+                  {saving ? 'Recording...' : drvEditingId ? 'Update Voucher' : 'Save Voucher'}
                 </button>
               </div>
             </form>
