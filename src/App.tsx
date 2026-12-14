@@ -20,7 +20,6 @@ import { DashboardView } from './components/dashboard/DashboardView';
 import { BookingsView } from './components/bookings/BookingsView';
 import { AdvanceBookingsView } from './components/bookings/AdvanceBookingsView';
 import { BalanceSheetView } from './components/accounts/BalanceSheetView';
-import { ExcelWorkbookImportModal } from './components/workbook/ExcelWorkbookImportModal';
 import { CustomersView } from './components/customers/CustomersView';
 import { VehiclesView } from './components/fleet/VehiclesView';
 import { DriversView } from './components/fleet/DriversView';
@@ -34,7 +33,6 @@ import { WebsiteAdminPanel } from './components/admin/WebsiteAdminPanel';
 import { DocumentModal } from './components/documents/DocumentModal';
 import { MobileEmulatorStudio } from './components/emulator/MobileEmulatorStudio';
 import { OfflineIndicator } from './pwa/OfflineIndicator';
-import { ArchiveManagementView } from './components/archive/ArchiveManagementView';
 
 function resolveAppModeFromUrl(): 'website' | 'app' | 'emulator' {
   const params = new URLSearchParams(window.location.search);
@@ -61,7 +59,6 @@ export default function App() {
   const [prefillCustomer, setPrefillCustomer] = useState<Customer | null>(null);
   const [autoOpenCustomer, setAutoOpenCustomer] = useState(false);
   const [autoOpenExpense, setAutoOpenExpense] = useState(false);
-  const [excelImportOpen, setExcelImportOpen] = useState(false);
   const [activeDocument, setActiveDocument] = useState<{
     booking: Booking;
     type: 'quotation' | 'invoice';
@@ -300,7 +297,6 @@ export default function App() {
       onToggleDark={() => setDarkMode((d) => !d)}
       notifications={notifications}
       onQuickNewBooking={() => handleQuickAction('booking')}
-      onOpenExcelImport={() => setExcelImportOpen(true)}
       onBackToWebsite={backToWebsite}
       onLogout={handleLogout}
     >
@@ -331,7 +327,6 @@ export default function App() {
           onRefresh={loadWorkspace}
           onOpenDocument={(booking, type) => setActiveDocument({ booking, type })}
           onConvertedToTrip={() => setActiveSection('trips')}
-          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -339,9 +334,7 @@ export default function App() {
         <AdvanceBookingsView
           advanceBookings={workspace.advance_bookings || []}
           onRefresh={loadWorkspace}
-          onOpenExcelImport={() => setExcelImportOpen(true)}
           onConvertedToBooking={() => setActiveSection('bookings')}
-          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -349,7 +342,6 @@ export default function App() {
         <BalanceSheetView
           entries={workspace.balance_sheet_entries || []}
           onRefresh={loadWorkspace}
-          onOpenExcelImport={() => setExcelImportOpen(true)}
         />
       )}
 
@@ -366,7 +358,6 @@ export default function App() {
             setAutoOpenBooking(true);
             setActiveSection('bookings');
           }}
-          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -378,7 +369,6 @@ export default function App() {
           bookings={workspace.bookings}
           expenses={workspace.expenses}
           onRefresh={loadWorkspace}
-          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -388,7 +378,6 @@ export default function App() {
           trips={workspace.trips}
           driverPayments={workspace.driver_payments}
           onRefresh={loadWorkspace}
-          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -399,7 +388,6 @@ export default function App() {
           vehicles={workspace.vehicles}
           drivers={workspace.drivers}
           onRefresh={loadWorkspace}
-          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -412,7 +400,6 @@ export default function App() {
           autoOpenModal={autoOpenExpense}
           onConsumeAutoOpen={() => setAutoOpenExpense(false)}
           onRefresh={loadWorkspace}
-          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -425,7 +412,6 @@ export default function App() {
           customerPayments={workspace.customer_payments}
           driverPayments={workspace.driver_payments}
           onRefresh={loadWorkspace}
-          canArchive={user.role === 'owner' || user.role === 'admin'}
         />
       )}
 
@@ -482,10 +468,6 @@ export default function App() {
         />
       )}
 
-      {effectiveSection === 'archive_management' && (
-        <ArchiveManagementView onRefresh={loadWorkspace} />
-      )}
-
       {activeDocument && (
         <DocumentModal
           agency={workspace.settings}
@@ -495,15 +477,6 @@ export default function App() {
           driver={workspace.drivers.find((d) => d.id === activeDocument.booking.assigned_driver_id)}
           onClose={() => setActiveDocument(null)}
           onSaved={loadWorkspace}
-        />
-      )}
-      {excelImportOpen && (
-        <ExcelWorkbookImportModal
-          bookings={workspace.bookings}
-          balanceSheetEntries={workspace.balance_sheet_entries || []}
-          advanceBookings={workspace.advance_bookings || []}
-          onClose={() => setExcelImportOpen(false)}
-          onImported={loadWorkspace}
         />
       )}
       <OfflineIndicator />

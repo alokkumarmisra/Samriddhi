@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Check,
+  Edit,
   FileSpreadsheet,
+  Monitor,
   Plus,
   Scale,
   Search,
@@ -14,7 +17,6 @@ import { tmsApi } from '../../utils/apiClient';
 interface BalanceSheetViewProps {
   entries: BalanceSheetEntry[];
   onRefresh: () => Promise<void>;
-  onOpenExcelImport: () => void;
 }
 
 const CATEGORIES: BalanceSheetCategory[] = [
@@ -30,12 +32,12 @@ const CATEGORIES: BalanceSheetCategory[] = [
 export const BalanceSheetView: React.FC<BalanceSheetViewProps> = ({
   entries,
   onRefresh,
-  onOpenExcelImport,
 }) => {
   const [search, setSearch] = useState('');
   const [headFilter, setHeadFilter] = useState('ALL');
   const [catFilter, setCatFilter] = useState('ALL');
   const [showCreate, setShowCreate] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   // Create form state
   const [entryDate, setEntryDate] = useState(new Date().toISOString().slice(0, 10));
@@ -112,6 +114,45 @@ export const BalanceSheetView: React.FC<BalanceSheetViewProps> = ({
     }
   };
 
+  const openEditEntry = (e: BalanceSheetEntry) => {
+    setEditingId(e.id);
+    setEntryDate(e.entry_date);
+    setAccountHead(e.account_head);
+    setCategory(e.category);
+    setDescription(e.description);
+    setCreditAmount(String(e.credit_amount || 0));
+    setDebitAmount(String(e.debit_amount || 0));
+    setStatus(e.status);
+    setShowCreate(false);
+  };
+
+  const handleUpdateEntry = async (id: string) => {
+    setSaving(true);
+    try {
+      await tmsApi.updateBalanceSheetEntry(id, {
+        entry_date: entryDate,
+        account_head: accountHead,
+        category,
+        description,
+        credit_amount: Number(creditAmount) || 0,
+        debit_amount: Number(debitAmount) || 0,
+        status,
+        source_sheet: 'Manual',
+      });
+      await onRefresh();
+      setEditingId(null);
+      setShowCreate(false);
+      setDescription('');
+      setCreditAmount('');
+      setDebitAmount('');
+    } catch (err) {
+      // errors surface via toast-like feedback; refresh to reflect state
+      await onRefresh();
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     await tmsApi.deleteBalanceSheetEntry(id);
     await onRefresh();
@@ -131,15 +172,7 @@ export const BalanceSheetView: React.FC<BalanceSheetViewProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenExcelImport}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            Import Excel (3 Sheets)
-          </button>
-          <button
+                  <button
             type="button"
             onClick={() => setShowCreate(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950"
@@ -262,7 +295,12 @@ export const BalanceSheetView: React.FC<BalanceSheetViewProps> = ({
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="font-semibold text-slate-900 dark:text-white truncate">{e.account_head}</p>
+                <p className="font-semibold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+                  <span title={e.data_source === 'google_sheet' || e.data_source === 'excel_import' ? 'Imported from Google Sheet/Excel' : 'Created in system'}>
+                    {e.data_source === 'google_sheet' || e.data_source === 'excel_import' ? <FileSpreadsheet className="w-3 h-3 text-emerald-600 shrink-0" /> : <Monitor className="w-3 h-3 text-slate-400 shrink-0" />}
+                  </span>
+                  <span className="truncate">{e.account_head}</span>
+                </p>
                 <p className="text-[11px] text-slate-500">
                   {formatINDate(e.entry_date)} · {e.category}
                 </p>
@@ -291,14 +329,24 @@ export const BalanceSheetView: React.FC<BalanceSheetViewProps> = ({
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => handleDelete(e.id)}
-                aria-label={`Delete ledger entry ${e.id}`}
-                className="text-slate-400 hover:text-red-600 p-1"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => openEditEntry(e)}
+                  disabled={editingId !== null && editingId !== e.id}
+                  className="p-1 rounded text-slate-400 hover:text-slate-600"
+                >
+                  {editingId === e.id ? <Check className="w-3 h-3 animate-spin" /> : <Edit className="w-3 h-3" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(e.id)}
+                  aria-label={`Delete ledger entry ${e.id}`}
+                  className="text-slate-400 hover:text-red-600 p-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         ))}
@@ -330,7 +378,10 @@ export const BalanceSheetView: React.FC<BalanceSheetViewProps> = ({
                 <tr key={e.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                   <td className="py-3 px-4 whitespace-nowrap font-mono">{formatINDate(e.entry_date)}</td>
                   <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                    {e.account_head}
+                    <span className="inline-flex items-center gap-1.5" title={e.data_source === 'google_sheet' || e.data_source === 'excel_import' ? 'Imported from Google Sheet/Excel' : 'Created in system'}>
+                      {e.data_source === 'google_sheet' || e.data_source === 'excel_import' ? <FileSpreadsheet className="w-3 h-3 text-emerald-600" /> : <Monitor className="w-3 h-3 text-slate-400" />}
+                      {e.account_head}
+                    </span>
                   </td>
                   <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                     {e.category}
@@ -356,14 +407,24 @@ export const BalanceSheetView: React.FC<BalanceSheetViewProps> = ({
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right">
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(e.id)}
-                      aria-label={`Delete ledger entry ${e.id}`}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditEntry(e)}
+                        disabled={editingId !== null && editingId !== e.id}
+                        className="p-1 rounded text-slate-400 hover:text-slate-600"
+                      >
+                        {editingId === e.id ? <Check className="w-3 h-3 animate-spin" /> : <Edit className="w-3 h-3" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(e.id)}
+                        aria-label={`Delete ledger entry ${e.id}`}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -379,18 +440,30 @@ export const BalanceSheetView: React.FC<BalanceSheetViewProps> = ({
         </div>
       </div>
 
-      {/* Add Ledger Entry Modal */}
-      {showCreate && (
+      {/* Add / Edit Ledger Entry Modal */}
+      {(showCreate || editingId) && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <form
-            onSubmit={handleCreate}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (editingId) {
+                handleUpdateEntry(editingId);
+              } else {
+                handleCreate(e);
+              }
+            }}
             className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full p-5 space-y-4 text-xs"
           >
             <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-bold">Add Balance Sheet Entry</h3>
+              <h3 className="text-sm font-bold">
+                {editingId ? 'Edit Ledger Entry' : 'Add Balance Sheet Entry'}
+              </h3>
               <button
                 type="button"
-                onClick={() => setShowCreate(false)}
+                onClick={() => {
+                  setShowCreate(false);
+                  setEditingId(null);
+                }}
                 aria-label="Close balance sheet form"
                 className="p-1 text-slate-500"
               >
@@ -498,7 +571,7 @@ export const BalanceSheetView: React.FC<BalanceSheetViewProps> = ({
                 disabled={saving}
                 className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold"
               >
-                {saving ? 'Saving...' : 'Save Entry'}
+                {saving ? 'Saving...' : editingId ? 'Update Entry' : 'Save Entry'}
               </button>
             </div>
           </form>

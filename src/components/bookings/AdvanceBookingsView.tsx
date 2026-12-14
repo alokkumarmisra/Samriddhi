@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Archive,
   ArrowRightCircle,
   CalendarClock,
+  Check,
+  Edit,
   FileSpreadsheet,
+  Monitor,
   Plus,
   Search,
   X,
@@ -15,25 +17,20 @@ import { tmsApi } from '../../utils/apiClient';
 interface AdvanceBookingsViewProps {
   advanceBookings: AdvanceBooking[];
   onRefresh: () => Promise<void>;
-  onOpenExcelImport: () => void;
   onConvertedToBooking: () => void;
-  canArchive?: boolean;
 }
 
 export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
   advanceBookings,
   onRefresh,
-  onOpenExcelImport,
   onConvertedToBooking,
-  canArchive = false,
 }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'Confirmed' | 'Converted' | 'Cancelled'>('ALL');
   const [showCreate, setShowCreate] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [archivingId, setArchivingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
-  const [archiveError, setArchiveError] = useState('');
 
   // Form state
   const [customerName, setCustomerName] = useState('');
@@ -119,6 +116,63 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
     }
   };
 
+  const openEditAdvanceBooking = (a: AdvanceBooking) => {
+    setEditingId(a.id);
+    setCustomerName(a.customer_name);
+    setCustomerMobile(a.customer_mobile || '');
+    setBookedBy(a.booked_by || 'Direct / Self');
+    setSourceLocation(a.source_location);
+    setDestination(a.destination);
+    setTravelDate(a.travel_date);
+    setReturnDate(a.return_date || a.travel_date);
+    setVehiclePref(a.vehicle_preference);
+    setTripType(a.trip_type as 'Round Trip' | 'One Way');
+    setEstimatedKm(String(a.estimated_km || 150));
+    setEstimatedFare(String(a.estimated_fare || 0));
+    setAdvanceAmount(String(a.advance_amount || 0));
+    setPaymentMode(a.payment_mode as PaymentMethod);
+    setReceivedBy(a.received_by || '');
+    setNotes(a.notes || '');
+    setShowCreate(false);
+    setFeedback('');
+  };
+
+  const handleUpdateAdvanceBooking = async (id: string) => {
+    setSaving(true);
+    setFeedback('');
+    try {
+      await tmsApi.updateAdvanceBooking(id, {
+        customer_name: customerName,
+        customer_mobile: customerMobile,
+        booked_by: bookedBy,
+        source_location: sourceLocation,
+        destination,
+        travel_date: travelDate,
+        return_date: returnDate || travelDate,
+        vehicle_preference: vehiclePref,
+        trip_type: tripType,
+        estimated_km: Number(estimatedKm) || 150,
+        estimated_fare: Number(estimatedFare) || 0,
+        advance_amount: Number(advanceAmount) || 0,
+        payment_mode: paymentMode,
+        received_by: receivedBy,
+        notes,
+      });
+      await onRefresh();
+      setFeedback('Advance booking updated successfully.');
+      setEditingId(null);
+      // reset form to create defaults
+      setCustomerName('');
+      setCustomerMobile('');
+      setDestination('');
+      setNotes('');
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Failed to update advance booking.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleConvert = async (id: string) => {
     setBusyId(id);
     setFeedback('');
@@ -138,22 +192,6 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
     }
   };
 
-  const handleArchive = async (id: string) => {
-    if (!canArchive) return;
-    if (!window.confirm('Are you sure you want to archive this advance booking?')) return;
-    setArchivingId(id);
-    setArchiveError('');
-    try {
-      await tmsApi.archiveAdvanceBooking(id);
-      await onRefresh();
-      setFeedback('Advance booking moved to Archive.');
-    } catch (err) {
-      setArchiveError(err instanceof Error ? err.message : 'Failed to archive advance booking.');
-    } finally {
-      setArchivingId(null);
-    }
-  };
-
   return (
     <div className="space-y-5">
       {/* Header Toolbar */}
@@ -168,15 +206,7 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onOpenExcelImport}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            Import Excel (3 Sheets)
-          </button>
-          <button
+                  <button
             type="button"
             onClick={() => setShowCreate(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950"
@@ -218,11 +248,6 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
       {feedback && (
         <div className="px-4 py-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-200">
           {feedback}
-        </div>
-      )}
-      {archiveError && (
-        <div className="px-4 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs">
-          {archiveError}
         </div>
       )}
 
@@ -315,18 +340,18 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
               )}
               <button
                 type="button"
-                disabled={busyId === a.id || archivingId === a.id || Boolean(a.is_archived)}
+                disabled={busyId === a.id || editingId !== null}
                 onClick={(e) => {
                   e.stopPropagation();
-                  handleArchive(a.id);
+                  openEditAdvanceBooking(a);
                 }}
-                aria-label={`Archive ${a.advance_ref}`}
-                className="p-1.5 rounded-lg border border-red-200 dark:border-red-800 font-medium text-red-600 dark:text-red-400"
+                aria-label={`Edit ${a.advance_ref}`}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium text-slate-700 dark:text-slate-300"
               >
-                {archivingId === a.id ? (
-                  <Archive className="w-3.5 h-3.5 animate-spin" />
+                {editingId === a.id ? (
+                  <Check className="w-3 h-3 animate-spin" />
                 ) : (
-                  <Archive className="w-3.5 h-3.5" />
+                  <Edit className="w-3 h-3" />
                 )}
               </button>
             </div>
@@ -334,7 +359,7 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
         ))}
         {filtered.length === 0 && (
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center text-xs text-slate-500">
-            No advance bookings match your filters. Click &ldquo;Import Excel (3 Sheets)&rdquo; to load your Advance booking sheet.
+            No advance bookings match your filters.
           </div>
         )}
       </div>
@@ -359,7 +384,14 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
               {filtered.map((a) => (
                 <tr key={a.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                   <td className="py-3 px-4 whitespace-nowrap">
-                    <p className="font-mono font-semibold text-slate-900 dark:text-white">{a.advance_ref}</p>
+                    <p className="font-mono font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <span title={a.data_source === 'google_sheet' || a.data_source === 'excel_import' ? 'Imported from Google Sheet/Excel' : 'Created in system'}>
+                        {a.data_source === 'google_sheet' || a.data_source === 'excel_import'
+                          ? <FileSpreadsheet className="w-3 h-3 text-emerald-600" />
+                          : <Monitor className="w-3 h-3 text-slate-400" />}
+                      </span>
+                      {a.advance_ref}
+                    </p>
                     <p className="text-[11px] text-slate-500">
                       Travel: {formatINDate(a.travel_date)}
                     </p>
@@ -416,18 +448,18 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
                       )}
                       <button
                         type="button"
-                        disabled={busyId === a.id || archivingId === a.id || Boolean(a.is_archived)}
+                        disabled={busyId === a.id || editingId !== null}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleArchive(a.id);
+                          openEditAdvanceBooking(a);
                         }}
-                        aria-label={`Archive ${a.advance_ref}`}
-                        className="p-1.5 rounded-lg border border-red-200 dark:border-red-800 font-medium text-red-600 dark:text-red-400"
+                        aria-label={`Edit ${a.advance_ref}`}
+                        className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium text-slate-700 dark:text-slate-300"
                       >
-                        {archivingId === a.id ? (
-                          <Archive className="w-3.5 h-3.5 animate-spin" />
+                        {editingId === a.id ? (
+                          <Check className="w-3 h-3 animate-spin" />
                         ) : (
-                          <Archive className="w-3.5 h-3.5" />
+                          <Edit className="w-3 h-3" />
                         )}
                       </button>
                     </div>
@@ -437,7 +469,7 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-slate-500">
-                    No advance bookings found. Use &ldquo;New Advance Booking&rdquo; or &ldquo;Import Excel (3 Sheets)&rdquo;.
+                    No advance bookings found. Use &ldquo;New Advance Booking&rdquo;.
                   </td>
                 </tr>
               )}
@@ -640,6 +672,209 @@ export const AdvanceBookingsView: React.FC<AdvanceBookingsViewProps> = ({
                 className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold"
               >
                 {saving ? 'Saving...' : 'Save Advance Booking'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Advance Booking Modal */}
+      {editingId && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleUpdateAdvanceBooking(editingId!);
+            }}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h3 className="text-sm font-bold">Edit Advance Booking</h3>
+              <button
+                type="button"
+                onClick={() => setEditingId(null)}
+                aria-label="Close edit form"
+                className="p-1 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="edit-adv-cust" className="block font-medium mb-1">Customer Name *</label>
+                <input
+                  id="edit-adv-cust"
+                  required
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-mob" className="block font-medium mb-1">Mobile Number</label>
+                <input
+                  id="edit-adv-mob"
+                  value={customerMobile}
+                  onChange={(e) => setCustomerMobile(e.target.value)}
+                  placeholder="9839xxxxxx"
+                  className="w-full px-3 py-2 font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-src" className="block font-medium mb-1">Pickup / Source *</label>
+                <input
+                  id="edit-adv-src"
+                  required
+                  value={sourceLocation}
+                  onChange={(e) => setSourceLocation(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-dest" className="block font-medium mb-1">Destination *</label>
+                <input
+                  id="edit-adv-dest"
+                  required
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                  placeholder="Ayodhya / Lucknow / Kathmandu"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-tdate" className="block font-medium mb-1">Travel Date *</label>
+                <input
+                  id="edit-adv-tdate"
+                  type="date"
+                  required
+                  value={travelDate}
+                  onChange={(e) => setTravelDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-rdate" className="block font-medium mb-1">Return Date</label>
+                <input
+                  id="edit-adv-rdate"
+                  type="date"
+                  value={returnDate}
+                  onChange={(e) => setReturnDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-veh" className="block font-medium mb-1">Vehicle</label>
+                <select
+                  id="edit-adv-veh"
+                  value={vehiclePref}
+                  onChange={(e) => setVehiclePref(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                >
+                  <option value="Maruti Suzuki Ertiga VXi CNG">Maruti Suzuki Ertiga VXi CNG</option>
+                  <option value="Hyundai i20 Sportz CNG">Hyundai i20 Sportz CNG</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="edit-adv-channel" className="block font-medium mb-1">Booked By / Channel</label>
+                <input
+                  id="edit-adv-channel"
+                  value={bookedBy}
+                  onChange={(e) => setBookedBy(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-type" className="block font-medium mb-1">Trip Type</label>
+                <select
+                  id="edit-adv-type"
+                  value={tripType}
+                  onChange={(e) => setTripType(e.target.value as 'Round Trip' | 'One Way')}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                >
+                  <option value="Round Trip">Round Trip (Both Side)</option>
+                  <option value="One Way">One Way (Drop Only)</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="edit-adv-km" className="block font-medium mb-1">Est. KM</label>
+                <input
+                  id="edit-adv-km"
+                  type="number"
+                  value={estimatedKm}
+                  onChange={(e) => setEstimatedKm(e.target.value)}
+                  className="w-full px-3 py-2 font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-fare" className="block font-medium mb-1">Estimated Fare (₹)</label>
+                <input
+                  id="edit-adv-fare"
+                  type="number"
+                  value={estimatedFare}
+                  onChange={(e) => setEstimatedFare(e.target.value)}
+                  className="w-full px-3 py-2 font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-token" className="block font-medium mb-1">Advance Received (₹)</label>
+                <input
+                  id="edit-adv-token"
+                  type="number"
+                  value={advanceAmount}
+                  onChange={(e) => setAdvanceAmount(e.target.value)}
+                  className="w-full px-3 py-2 font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-adv-mode" className="block font-medium mb-1">Payment Mode</label>
+                <select
+                  id="edit-adv-mode"
+                  value={paymentMode}
+                  onChange={(e) => setPaymentMode(e.target.value as PaymentMethod)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                >
+                  <option value="UPI">UPI</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="edit-adv-recby" className="block font-medium mb-1">Received By</label>
+                <input
+                  id="edit-adv-recby"
+                  value={receivedBy}
+                  onChange={(e) => setReceivedBy(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="edit-adv-notes" className="block font-medium mb-1">Notes</label>
+              <input
+                id="edit-adv-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Pickup time, Baraat/Family details..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setEditingId(null)}
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-semibold"
+              >
+                {saving ? 'Updating...' : 'Update Advance Booking'}
               </button>
             </div>
           </form>

@@ -34,10 +34,12 @@ export const ExcelWorkbookImportModal: React.FC<ExcelWorkbookImportModalProps> =
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [parsed, setParsed] = useState<ParsedThreeSheetWorkbook | null>(null);
   const [selectedFileName, setSelectedFileName] = useState('');
-  const [mode, setMode] = useState<'replace' | 'merge'>('replace');
+  const [mode, setMode] = useState<'replace' | 'merge'>('merge');
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [sheetUrl, setSheetUrl] = useState('https://docs.google.com/spreadsheets/d/1UulD_6NPK0s-FNp2P7-0GzfXVA8pghsfvGre2hbGCnY/edit?gid=484661249#gid=484661249');
+  const [fetchingSheet, setFetchingSheet] = useState(false);
 
   const handleFilesSelected = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -78,6 +80,30 @@ export const ExcelWorkbookImportModal: React.FC<ExcelWorkbookImportModalProps> =
     }
   };
 
+  const handleFetchGoogleSheet = async () => {
+    setError('');
+    setSuccessMsg('');
+    setFetchingSheet(true);
+    try {
+      const res = await tmsApi.fetchGoogleSheetWorkbook(sheetUrl);
+      const combined: ParsedThreeSheetWorkbook = {
+        processedSheets: [],
+        ignoredSheets: (res.ignoredSheets || []) as any,
+        bookingInfoRows: (res.bookingInfoRows || []) as any,
+        balanceSheetRows: (res.balanceSheetRows || []) as any,
+        advanceBookingRows: (res.advanceBookingRows || []) as any,
+      };
+      setParsed(combined);
+      setSelectedFileName('Google Sheet (live link)');
+      if ((combined.bookingInfoRows.length + combined.balanceSheetRows.length + combined.advanceBookingRows.length) === 0) {
+        setError('No supported rows found in the Google Sheet. Check sheet names and sharing permissions.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch Google Sheet.');
+    } finally {
+      setFetchingSheet(false);
+    }
+  };
   const handleConfirmImport = async () => {
     if (!parsed) return;
     setImporting(true);
@@ -85,6 +111,7 @@ export const ExcelWorkbookImportModal: React.FC<ExcelWorkbookImportModalProps> =
     try {
       const res = await tmsApi.importThreeSheetWorkbook({
         mode,
+        source: selectedFileName.includes('Google Sheet') ? 'google_sheet' : 'excel_import',
         bookingInfoRows: parsed.bookingInfoRows,
         balanceSheetRows: parsed.balanceSheetRows,
         advanceBookingRows: parsed.advanceBookingRows,
@@ -209,6 +236,28 @@ export const ExcelWorkbookImportModal: React.FC<ExcelWorkbookImportModalProps> =
                 Any tab named &ldquo;backup sheet&rdquo; or containing &ldquo;backup&rdquo; is skipped automatically.
               </p>
             </div>
+          </div>
+
+          {/* Google Sheet Import */}
+          <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 space-y-2">
+            <p className="font-semibold text-slate-900 dark:text-white">Import from Google Sheet link (auto-fetch)</p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                value={sheetUrl}
+                onChange={(e) => setSheetUrl(e.target.value)}
+                placeholder="Paste Google Sheets URL"
+                className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+              <button
+                type="button"
+                onClick={handleFetchGoogleSheet}
+                disabled={fetchingSheet || !sheetUrl.trim()}
+                className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-50"
+              >
+                {fetchingSheet ? 'Fetching...' : 'Fetch Sheet'}
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500">Sheet must be shared as &quot;Anyone with the link can view&quot;. Fetched rows can then be appended/merged into the system.</p>
           </div>
 
           {/* Dropzone */}

@@ -11,6 +11,7 @@ import { seedInitialData } from './src/db/seed.ts';
 import {
   extractInitialAdvanceBookingsFromBookingCsv,
   extractInitialBalanceSheetFromBookingCsv,
+  parseExcelWorkbookBuffer,
   type ParsedAdvanceBookingRow,
   type ParsedBalanceSheetRow,
 } from './src/utils/workbookParser.ts';
@@ -230,6 +231,7 @@ db.exec(`
     remaining_balance REAL NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'Enquiry',
     special_instructions TEXT NOT NULL DEFAULT '',
+    data_source TEXT NOT NULL DEFAULT 'system',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     is_archived INTEGER NOT NULL DEFAULT 0,
@@ -372,6 +374,7 @@ db.exec(`
     running_balance REAL NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'Settled',
     source_sheet TEXT NOT NULL DEFAULT 'Balance Sheet',
+    data_source TEXT NOT NULL DEFAULT 'system',
     created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_balance_sheet_agency ON balance_sheet_entries(agency_id, entry_date DESC);
@@ -399,6 +402,7 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'Confirmed',
     notes TEXT NOT NULL DEFAULT '',
     converted_booking_id TEXT REFERENCES bookings(id) ON DELETE SET NULL,
+    data_source TEXT NOT NULL DEFAULT 'system',
     created_at TEXT NOT NULL,
     is_archived INTEGER NOT NULL DEFAULT 0,
     archived_at TEXT DEFAULT NULL,
@@ -554,6 +558,40 @@ function writeAudit(
     `INSERT INTO audit_logs (id, agency_id, user_email, user_role, action, entity_type, entity_id, details, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(newId('aud'), agencyId, userEmail, userRole, action, entityType, entityId, details, nowIso());
+}
+
+/**
+ * Write a field-level audit log entry comparing previous vs new values.
+ * The details column stores a JSON object: { changed_fields: { field: { previous, new } }, summary: string }
+ */
+function writeFieldAudit(
+  agencyId: string,
+  userEmail: string,
+  userRole: string,
+  action: string,
+  entityType: string,
+  entityId: string,
+  previous: Record<string, unknown>,
+  updated: Record<string, unknown>,
+  summary?: string
+) {
+  const changedFields: Record<string, { previous: unknown; new: unknown }> = {};
+  const allKeys = new Set([...Object.keys(previous || {}), ...Object.keys(updated || {})]);
+  for (const key of allKeys) {
+    const prev = previous?.[key];
+    const next = updated?.[key];
+    const prevStr = prev === undefined || prev === null ? '' : String(prev);
+    const nextStr = next === undefined || next === null ? '' : String(next);
+    if (prevStr !== nextStr) {
+      changedFields[key] = { previous: prev, new: next };
+    }
+  }
+  const details = JSON.stringify({
+    changed_fields: changedFields,
+    changed_count: Object.keys(changedFields).length,
+    summary: summary || `${action} on ${entityType} ${entityId}`,
+  });
+  writeAudit(agencyId, userEmail, userRole, action, entityType, entityId, details);
 }
 
 // ---------------------------------------------------------------------------
@@ -1498,6 +1536,91 @@ app.get('/api/auth/me', authenticate, (req: AuthedRequest, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// SYSTEM CLEAN (Owner only) — wipes all transactional records except Owner/Super Admin
+// ---------------------------------------------------------------------------
+app.post('/api/system/clean', authenticate, requireRoles('owner'), (req: AuthedRequest, res) => {
+  const agencyId = req.user!.agency_id;
+  const performedBy = req.user!.id;
+  const performedByEmail = req.user!.email;
+  const performedByRole = req.user!.role;
+
+  const tablesToCount = [
+    'customers', 'drivers', 'vehicles', 'bookings', 'trips',
+    'expenses', 'customer_payments', 'driver_payments', 'payments', 'documents',
+    'advance_bookings', 'balance_sheet_entries', 'record_archives', 'archive_audit_history',
+    'audit_logs', 'email_otps', 'sessions',
+  ];
+
+  const deletedCounts: Record<string, number> = {};
+
+  // Count before deletion
+  for (const table of tablesToCount) {
+    try {
+      const row = db.prepare(`SELECT COUNT(*) AS cnt FROM ${table}`).get() as { cnt: number };
+      deletedCounts[table] = row.cnt;
+    } catch {
+      deletedCounts[table] = 0;
+    }
+  }
+
+  // Count non-owner users to be deleted
+  try {
+    const row = db
+      .prepare(`SELECT COUNT(*) AS cnt FROM users WHERE role != 'owner'`)
+      .get() as { cnt: number };
+    deletedCounts['users_non_owner'] = row.cnt;
+  } catch {
+    deletedCounts['users_non_owner'] = 0;
+  }
+
+  db.exec('BEGIN');
+  try {
+    // Delete in FK-safe order (children before parents). Preserve Owner/Super Admin.
+    db.prepare('DELETE FROM record_archives').run();
+    db.prepare('DELETE FROM archive_audit_history').run();
+    db.prepare('DELETE FROM audit_logs').run();
+    db.prepare('DELETE FROM driver_payments').run();
+    db.prepare('DELETE FROM customer_payments').run();
+    db.prepare('DELETE FROM payments').run();
+    db.prepare('DELETE FROM balance_sheet_entries WHERE agency_id = ?').run(agencyId);
+    db.prepare('DELETE FROM expenses').run();
+    db.prepare('DELETE FROM trips').run();
+    db.prepare('DELETE FROM documents').run();
+    db.prepare('DELETE FROM advance_bookings').run();
+    db.prepare('DELETE FROM bookings').run();
+    db.prepare('DELETE FROM vehicles').run();
+    db.prepare('DELETE FROM drivers').run();
+    db.prepare('DELETE FROM customers').run();
+    // Remove sessions of non-owner users (cascade from user delete handles most, but clean orphans)
+    db.prepare('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role != \'owner\')').run();
+    db.prepare('DELETE FROM email_otps').run();
+    db.prepare('DELETE FROM users WHERE role != \'owner\'').run();
+
+    // Re-insert the clean operation audit log as the sole audit trail entry
+    writeAudit(
+      agencyId,
+      performedByEmail,
+      performedByRole,
+      'SYSTEM_CLEAN',
+      'system',
+      'all',
+      `Wiped all transactional records except Owner/Super Admin. Deleted: ${JSON.stringify(deletedCounts)}`
+    );
+
+    db.exec('COMMIT');
+
+    res.json({
+      ok: true,
+      message: 'System cleaned successfully. All transactional records removed except Owner/Super Admin.',
+      deleted: deletedCounts,
+    });
+  } catch (err) {
+    db.exec('ROLLBACK');
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to clean system.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
 // 7. OPEN-SOURCE MAPS / OSRM ROUTING ENDPOINTS
 // ---------------------------------------------------------------------------
 app.post('/api/maps/route', authenticate, async (req: AuthedRequest, res) => {
@@ -2266,7 +2389,7 @@ app.post('/api/customers', authenticate, requireRoles('owner', 'admin', 'booking
 
 app.put('/api/customers/:id', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
   const id = req.params.id;
-  const existing = db.prepare('SELECT is_archived FROM customers WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  const existing = db.prepare('SELECT * FROM customers WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown> | undefined;
   if (!existing) {
     res.status(404).json({ error: 'Customer not found.' });
     return;
@@ -2275,6 +2398,7 @@ app.put('/api/customers/:id', authenticate, requireRoles('owner', 'admin', 'book
     res.status(400).json({ error: 'Cannot edit an archived customer. Restore it first from Archive Management.' });
     return;
   }
+  const previous = existing;
   db.prepare(
     `UPDATE customers SET full_name = ?, mobile = ?, whatsapp = ?, email = ?, address = ?, gst_number = ?, company_name = ?, category = ?, notes = ?
      WHERE id = ? AND agency_id = ? AND is_archived = 0`
@@ -2290,6 +2414,17 @@ app.put('/api/customers/:id', authenticate, requireRoles('owner', 'admin', 'book
     String(req.body.notes || ''),
     id,
     req.user!.agency_id
+  );
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'CUSTOMER_UPDATED',
+    'customer',
+    id,
+    previous,
+    { ...previous, ...req.body },
+    `Customer ${String(previous.full_name || id)} updated`
   );
   const row = db.prepare('SELECT * FROM customers WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
   res.json({ customer: row });
@@ -2433,7 +2568,7 @@ app.post('/api/vehicles', authenticate, requireRoles('owner', 'admin', 'fleet_ma
 
 app.put('/api/vehicles/:id', authenticate, requireRoles('owner', 'admin', 'fleet_manager'), (req: AuthedRequest, res) => {
   const id = req.params.id;
-  const existing = db.prepare('SELECT is_archived FROM vehicles WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  const existing = db.prepare('SELECT * FROM vehicles WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown> | undefined;
   if (!existing) {
     res.status(404).json({ error: 'Vehicle not found.' });
     return;
@@ -2442,6 +2577,7 @@ app.put('/api/vehicles/:id', authenticate, requireRoles('owner', 'admin', 'fleet
     res.status(400).json({ error: 'Cannot edit an archived vehicle. Restore it first from Archive Management.' });
     return;
   }
+  const previous = existing;
   db.prepare(
     `UPDATE vehicles SET
       registration_number = ?, vehicle_name = ?, category = ?, seating_capacity = ?, model_year = ?,
@@ -2466,6 +2602,17 @@ app.put('/api/vehicles/:id', authenticate, requireRoles('owner', 'admin', 'fleet
     String(req.body.notes || ''),
     id,
     req.user!.agency_id
+  );
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'VEHICLE_UPDATED',
+    'vehicle',
+    id,
+    previous,
+    { ...previous, ...req.body },
+    `Vehicle ${String(previous.vehicle_name || id)} updated`
   );
   const row = db.prepare('SELECT * FROM vehicles WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
   res.json({ vehicle: row });
@@ -2577,8 +2724,8 @@ app.post('/api/vehicles/:id/maintenance', authenticate, requireRoles('owner', 'a
     if (cost > 0) {
       const expCount = (db.prepare('SELECT COUNT(*) as cnt FROM expenses WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
       db.prepare(
-        `INSERT INTO expenses (id, agency_id, expense_number, expense_date, category, scope, amount, payment_method, vehicle_id, description, created_by, created_at)
-         VALUES (?, ?, ?, ?, 'Vehicle Maintenance', 'business', ?, 'Bank Transfer', ?, ?, ?, ?)`
+        `INSERT INTO expenses (id, agency_id, expense_number, expense_date, category, scope, amount, payment_method, vehicle_id, description, created_by, paid_to, created_at)
+         VALUES (?, ?, ?, ?, 'Vehicle Maintenance', 'business', ?, 'Bank Transfer', ?, ?, ?, ?, ?)`
       ).run(
         newId('exp'),
         req.user!.agency_id,
@@ -2588,6 +2735,7 @@ app.post('/api/vehicles/:id/maintenance', authenticate, requireRoles('owner', 'a
         vehicleId,
         `${serviceType}${req.body.vendor ? ` — ${req.body.vendor}` : ''}`,
         req.user!.email,
+        String(req.body.vendor || ''),
         nowIso()
       );
     }
@@ -2652,7 +2800,7 @@ app.post('/api/drivers', authenticate, requireRoles('owner', 'admin', 'fleet_man
 
 app.put('/api/drivers/:id', authenticate, requireRoles('owner', 'admin', 'fleet_manager'), (req: AuthedRequest, res) => {
   const id = req.params.id;
-  const existing = db.prepare('SELECT is_archived FROM drivers WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  const existing = db.prepare('SELECT * FROM drivers WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown> | undefined;
   if (!existing) {
     res.status(404).json({ error: 'Driver not found.' });
     return;
@@ -2661,6 +2809,7 @@ app.put('/api/drivers/:id', authenticate, requireRoles('owner', 'admin', 'fleet_
     res.status(400).json({ error: 'Cannot edit an archived driver. Restore it first from Archive Management.' });
     return;
   }
+  const previous = existing;
   db.prepare(
     `UPDATE drivers SET
       full_name = ?, mobile = ?, email = ?, address = ?, licence_number = ?, licence_expiry = ?,
@@ -2683,6 +2832,17 @@ app.put('/api/drivers/:id', authenticate, requireRoles('owner', 'admin', 'fleet_
     String(req.body.status || 'Available'),
     id,
     req.user!.agency_id
+  );
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'DRIVER_UPDATED',
+    'driver',
+    id,
+    previous,
+    { ...previous, ...req.body },
+    `Driver ${String(previous.full_name || id)} updated`
   );
   const row = db.prepare('SELECT * FROM drivers WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
   res.json({ driver: row });
@@ -3077,7 +3237,17 @@ app.put('/api/bookings/:id', authenticate, requireRoles('owner', 'admin', 'booki
   // Sync vehicle/driver on linked trip if it exists
   db.prepare('UPDATE trips SET vehicle_id = ?, driver_id = ?, updated_at = ? WHERE booking_id = ?').run(vehicleId, driverId, nowIso(), id);
 
-  writeAudit(req.user!.agency_id, req.user!.email, req.user!.role, 'BOOKING_UPDATED', 'booking', id, `Status -> ${status}`);
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'BOOKING_UPDATED',
+    'booking',
+    id,
+    existing,
+    { ...existing, ...b },
+    `Booking ${String(existing.booking_number || id)} updated · Status -> ${status}`
+  );
   const row = db.prepare('SELECT * FROM bookings WHERE id = ?').get(id) as Record<string, unknown>;
   res.json({ booking: hydrateBooking(row) });
 });
@@ -3183,7 +3353,12 @@ app.post('/api/bookings/:id/convert-trip', authenticate, requireRoles('owner', '
 
   const tripId = newId('trp');
   const count = (db.prepare('SELECT COUNT(*) as cnt FROM trips WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
-  const tripNumber = `TRP-${new Date().getFullYear()}-${501 + count}`;
+  let tripNumber = `TRP-${new Date().getFullYear()}-${501 + count}`;
+  let trpTry = 0;
+  while (db.prepare('SELECT id FROM trips WHERE trip_number = ?').get(tripNumber)) {
+    trpTry += 1;
+    tripNumber = `TRP-${new Date().getFullYear()}-${501 + count + trpTry}`;
+  }
   const now = nowIso();
 
   db.prepare(
@@ -3358,6 +3533,77 @@ app.patch('/api/trips/:id/operate', authenticate, (req: AuthedRequest, res) => {
   res.json({ trip: hydrateTrip(updated) });
 });
 
+app.put('/api/trips/:id', authenticate, requireRoles('owner', 'admin', 'fleet_manager'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const existing = db.prepare('SELECT is_archived FROM trips WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Trip not found.' });
+    return;
+  }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived trip. Restore it first from Archive Management.' });
+    return;
+  }
+  const t = req.body;
+  const previous = db.prepare('SELECT * FROM trips WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown>;
+
+  db.prepare(
+    `UPDATE trips SET
+      vehicle_id = ?, driver_id = ?, starting_location = ?, destination = ?, stops_json = ?,
+      planned_distance_km = ?, estimated_duration_mins = ?, route_coords_json = ?,
+      departure_at = ?, arrival_at = ?, starting_odometer = ?, closing_odometer = ?,
+      total_km = ?, extra_km = ?, fuel_litres = ?, fuel_cost = ?, toll_cost = ?,
+      parking_cost = ?, driver_allowance = ?, other_expenses = ?, status = ?, notes = ?,
+      updated_at = ?
+     WHERE id = ? AND agency_id = ? AND is_archived = 0`
+  ).run(
+    t.vehicle_id || null,
+    t.driver_id || null,
+    String(t.starting_location ?? previous.starting_location),
+    String(t.destination ?? previous.destination),
+    t.stops ? JSON.stringify(t.stops) : String(previous.stops_json || '[]'),
+    Number(t.planned_distance_km ?? previous.planned_distance_km) || 0,
+    Number(t.estimated_duration_mins ?? previous.estimated_duration_mins) || 0,
+    t.route_coords ? JSON.stringify(t.route_coords) : String(previous.route_coords_json || '[]'),
+    t.departure_at !== undefined ? String(t.departure_at) : (previous.departure_at || null),
+    t.arrival_at !== undefined ? String(t.arrival_at) : (previous.arrival_at || null),
+    Number(t.starting_odometer ?? previous.starting_odometer) || 0,
+    Number(t.closing_odometer ?? previous.closing_odometer) || 0,
+    Number(t.total_km ?? previous.total_km) || 0,
+    Math.max(0, Number(t.extra_km ?? previous.extra_km) || 0),
+    Number(t.fuel_litres ?? previous.fuel_litres) || 0,
+    Number(t.fuel_cost ?? previous.fuel_cost) || 0,
+    Number(t.toll_cost ?? previous.toll_cost) || 0,
+    Number(t.parking_cost ?? previous.parking_cost) || 0,
+    Number(t.driver_allowance ?? previous.driver_allowance) || 0,
+    Number(t.other_expenses ?? previous.other_expenses) || 0,
+    String(t.status ?? previous.status),
+    String(t.notes ?? previous.notes),
+    nowIso(),
+    id,
+    req.user!.agency_id
+  );
+
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'TRIP_UPDATED',
+    'trip',
+    id,
+    previous,
+    { ...previous, ...t },
+    `Trip ${String(previous.trip_number || id)} updated`
+  );
+  const row = db
+    .prepare(
+      `SELECT t.*, b.booking_number, b.customer_name, b.mobile as customer_mobile
+       FROM trips t JOIN bookings b ON b.id = t.booking_id WHERE t.id = ?`
+    )
+    .get(id) as Record<string, unknown>;
+  res.json({ trip: hydrateTrip(row) });
+});
+
 app.delete('/api/trips/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
   const id = req.params.id;
   const agencyId = req.user!.agency_id;
@@ -3457,8 +3703,8 @@ app.post('/api/driver/sync', authenticate, (req: AuthedRequest, res) => {
       const category = String(payload.category || 'Fuel');
       const expCount = (db.prepare('SELECT COUNT(*) as cnt FROM expenses WHERE agency_id = ?').get(req.user!.agency_id) as { cnt: number }).cnt;
       db.prepare(
-        `INSERT INTO expenses (id, agency_id, expense_number, expense_date, category, scope, amount, payment_method, booking_id, trip_id, vehicle_id, driver_id, description, receipt_name, created_by, idempotency_key, created_at)
-         VALUES (?, ?, ?, ?, ?, 'trip', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO expenses (id, agency_id, expense_number, expense_date, category, scope, amount, payment_method, booking_id, trip_id, vehicle_id, driver_id, description, receipt_name, created_by, idempotency_key, paid_to, created_at)
+         VALUES (?, ?, ?, ?, ?, 'trip', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         newId('exp'),
         req.user!.agency_id,
@@ -3475,6 +3721,7 @@ app.post('/api/driver/sync', authenticate, (req: AuthedRequest, res) => {
         String(payload.receipt_name || ''),
         req.user!.email,
         key,
+        '',
         nowIso()
       );
       if (category === 'Fuel') db.prepare('UPDATE trips SET fuel_cost = fuel_cost + ? WHERE id = ?').run(amount, tripId);
@@ -3552,8 +3799,8 @@ app.post('/api/expenses', authenticate, (req: AuthedRequest, res) => {
     db.prepare(
       `INSERT INTO expenses (
         id, agency_id, expense_number, expense_date, category, scope, amount, payment_method,
-        booking_id, trip_id, vehicle_id, driver_id, description, receipt_name, created_by, idempotency_key, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        booking_id, trip_id, vehicle_id, driver_id, description, receipt_name, created_by, idempotency_key, paid_to, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       id,
       req.user!.agency_id,
@@ -3571,6 +3818,7 @@ app.post('/api/expenses', authenticate, (req: AuthedRequest, res) => {
       String(e.receipt_name || ''),
       req.user!.email,
       idempotencyKey,
+      String(e.paid_to || ''),
       nowIso()
     );
 
@@ -3590,6 +3838,83 @@ app.post('/api/expenses', authenticate, (req: AuthedRequest, res) => {
 
   const row = db.prepare('SELECT * FROM expenses WHERE id = ?').get(id);
   res.status(201).json({ expense: row });
+});
+
+app.put('/api/expenses/:id', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const existing = db.prepare('SELECT is_archived FROM expenses WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Expense not found.' });
+    return;
+  }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived expense. Restore it first from Archive Management.' });
+    return;
+  }
+  const e = req.body;
+  const amount = Number(e.amount);
+  const category = String(e.category || '').trim();
+  if (!category || !(amount > 0)) {
+    res.status(400).json({ error: 'Category and a positive expense amount are required.' });
+    return;
+  }
+
+  const previous = db.prepare('SELECT * FROM expenses WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown>;
+  const oldTripId = previous.trip_id ? String(previous.trip_id) : null;
+  const oldCategory = String(previous.category || '');
+  const oldAmount = Number(previous.amount) || 0;
+
+  db.prepare(
+    `UPDATE expenses SET
+      expense_date = ?, category = ?, scope = ?, amount = ?, payment_method = ?,
+      booking_id = ?, trip_id = ?, vehicle_id = ?, driver_id = ?, description = ?, receipt_name = ?
+     WHERE id = ? AND agency_id = ? AND is_archived = 0`
+  ).run(
+    String(e.expense_date || todayIso()),
+    category,
+    String(e.scope || 'trip'),
+    amount,
+    String(e.payment_method || 'UPI'),
+    e.booking_id || null,
+    e.trip_id || null,
+    e.vehicle_id || null,
+    e.driver_id || null,
+    String(e.description || ''),
+    String(e.receipt_name || ''),
+    id,
+    req.user!.agency_id
+  );
+
+  // If amount or trip/category changed, reverse old trip aggregates and apply new ones
+  if (oldTripId && (oldCategory || oldAmount > 0)) {
+    if (oldCategory === 'Fuel') db.prepare('UPDATE trips SET fuel_cost = MAX(0, fuel_cost - ?) WHERE id = ?').run(oldAmount, oldTripId);
+    else if (oldCategory === 'Toll') db.prepare('UPDATE trips SET toll_cost = MAX(0, toll_cost - ?) WHERE id = ?').run(oldAmount, oldTripId);
+    else if (oldCategory === 'Parking') db.prepare('UPDATE trips SET parking_cost = MAX(0, parking_cost - ?) WHERE id = ?').run(oldAmount, oldTripId);
+    else if (oldCategory === 'Driver Allowance') db.prepare('UPDATE trips SET driver_allowance = MAX(0, driver_allowance - ?) WHERE id = ?').run(oldAmount, oldTripId);
+    else db.prepare('UPDATE trips SET other_expenses = MAX(0, other_expenses - ?) WHERE id = ?').run(oldAmount, oldTripId);
+  }
+  const newTripId = e.trip_id ? String(e.trip_id) : null;
+  if (newTripId && newTripId !== oldTripId) {
+    if (category === 'Fuel') db.prepare('UPDATE trips SET fuel_cost = fuel_cost + ? WHERE id = ?').run(amount, newTripId);
+    else if (category === 'Toll') db.prepare('UPDATE trips SET toll_cost = toll_cost + ? WHERE id = ?').run(amount, newTripId);
+    else if (category === 'Parking') db.prepare('UPDATE trips SET parking_cost = parking_cost + ? WHERE id = ?').run(amount, newTripId);
+    else if (category === 'Driver Allowance') db.prepare('UPDATE trips SET driver_allowance = driver_allowance + ? WHERE id = ?').run(amount, newTripId);
+    else db.prepare('UPDATE trips SET other_expenses = other_expenses + ? WHERE id = ?').run(amount, newTripId);
+  }
+
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'EXPENSE_UPDATED',
+    'expense',
+    id,
+    previous,
+    { ...previous, ...e },
+    `Expense ${String(e.expense_number || id)} updated`
+  );
+  const updated = db.prepare('SELECT * FROM expenses WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
+  res.json({ expense: updated });
 });
 
 app.delete('/api/expenses/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
@@ -3747,6 +4072,76 @@ app.post('/api/payments/customer', authenticate, requireRoles('owner', 'admin', 
   res.status(201).json({ payment: row });
 });
 
+app.put('/api/payments/customer/:id', authenticate, requireRoles('owner', 'admin', 'accountant', 'booking_manager'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const existing = db.prepare('SELECT is_archived FROM customer_payments WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Customer payment not found.' });
+    return;
+  }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived customer payment.' });
+    return;
+  }
+  const p = req.body;
+  const amount = Number(p.amount);
+  if (!(amount > 0)) {
+    res.status(400).json({ error: 'A positive payment amount is required.' });
+    return;
+  }
+
+  const previous = db.prepare('SELECT * FROM customer_payments WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown>;
+  const bookingId = String(previous.booking_id);
+
+  db.prepare(
+    `UPDATE customer_payments SET
+      payment_date = ?, payment_type = ?, amount = ?, payment_method = ?, reference_no = ?, notes = ?
+     WHERE id = ? AND agency_id = ? AND is_archived = 0`
+  ).run(
+    String(p.payment_date || todayIso()),
+    String(p.payment_type || 'Partial'),
+    amount,
+    String(p.payment_method || 'UPI'),
+    String(p.reference_no || ''),
+    String(p.notes || ''),
+    id,
+    req.user!.agency_id
+  );
+
+  // Recompute booking paid_amount / remaining_balance from immutable ledger
+  const booking = db.prepare('SELECT * FROM bookings WHERE id = ? AND agency_id = ?').get(bookingId, req.user!.agency_id) as Record<string, unknown> | undefined;
+  if (booking) {
+    const ledger = db
+      .prepare('SELECT payment_type, amount FROM customer_payments WHERE booking_id = ?')
+      .all(bookingId) as Array<{ payment_type: string; amount: number }>;
+    const netPaid = Math.max(
+      0,
+      ledger.reduce((sum, r) => (r.payment_type === 'Refund' ? sum - Number(r.amount) : sum + Number(r.amount)), 0)
+    );
+    const remaining = Math.max(0, Number(booking.total_amount) - netPaid);
+    db.prepare('UPDATE bookings SET paid_amount = ?, remaining_balance = ?, updated_at = ? WHERE id = ?').run(
+      netPaid,
+      remaining,
+      nowIso(),
+      bookingId
+    );
+  }
+
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'CUSTOMER_PAYMENT_UPDATED',
+    'customer_payment',
+    id,
+    previous,
+    { ...previous, ...p },
+    `Receipt ${String(previous.receipt_number || id)} updated`
+  );
+  const updated = db.prepare('SELECT * FROM customer_payments WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
+  res.json({ payment: updated });
+});
+
 app.delete('/api/payments/customer/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
   const id = req.params.id;
   const agencyId = req.user!.agency_id;
@@ -3844,6 +4239,58 @@ app.post('/api/payments/driver', authenticate, requireRoles('owner', 'admin', 'a
   writeAudit(req.user!.agency_id, req.user!.email, req.user!.role, 'DRIVER_PAYMENT_RECORDED', 'driver_payment', id, `${voucherNo} INR ${amount}`);
   const row = db.prepare('SELECT * FROM driver_payments WHERE id = ?').get(id);
   res.status(201).json({ payment: row });
+});
+
+app.put('/api/payments/driver/:id', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const existing = db.prepare('SELECT is_archived FROM driver_payments WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Driver payment not found.' });
+    return;
+  }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived driver payment.' });
+    return;
+  }
+  const p = req.body;
+  const amount = Number(p.amount);
+  if (!(amount > 0)) {
+    res.status(400).json({ error: 'A positive payment amount is required.' });
+    return;
+  }
+
+  const previous = db.prepare('SELECT * FROM driver_payments WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown>;
+
+  db.prepare(
+    `UPDATE driver_payments SET
+      driver_id = ?, trip_id = ?, payment_date = ?, payment_type = ?, amount = ?, payment_method = ?, reference_no = ?, notes = ?
+     WHERE id = ? AND agency_id = ? AND is_archived = 0`
+  ).run(
+    String(p.driver_id || previous.driver_id),
+    p.trip_id || null,
+    String(p.payment_date || todayIso()),
+    String(p.payment_type || 'Allowance'),
+    amount,
+    String(p.payment_method || 'UPI'),
+    String(p.reference_no || ''),
+    String(p.notes || ''),
+    id,
+    req.user!.agency_id
+  );
+
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'DRIVER_PAYMENT_UPDATED',
+    'driver_payment',
+    id,
+    previous,
+    { ...previous, ...p },
+    `Voucher ${String(previous.voucher_number || id)} updated`
+  );
+  const updated = db.prepare('SELECT * FROM driver_payments WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
+  res.json({ payment: updated });
 });
 
 app.delete('/api/payments/driver/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
@@ -3952,6 +4399,57 @@ app.post('/api/documents', authenticate, requireRoles('owner', 'admin', 'booking
   writeAudit(req.user!.agency_id, req.user!.email, req.user!.role, `${docType.toUpperCase()}_GENERATED`, 'document', id, docNumber);
   const row = db.prepare('SELECT * FROM documents WHERE id = ?').get(id);
   res.status(201).json({ document: row });
+});
+
+app.put('/api/documents/:id', authenticate, requireRoles('owner', 'admin', 'booking_manager', 'accountant'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const existing = db.prepare('SELECT is_archived FROM documents WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Document not found.' });
+    return;
+  }
+  if (existing.is_archived) {
+    res.status(400).json({ error: 'Cannot edit an archived document.' });
+    return;
+  }
+  const d = req.body;
+  const docType = d.doc_type === 'invoice' ? 'invoice' : 'quotation';
+  const subtotal = Math.max(0, Number(d.subtotal) || 0);
+  const gstRate = Math.max(0, Number(d.gst_rate) || 0);
+  const gstAmount = Math.round((subtotal * gstRate) / 100);
+  const totalAmount = subtotal + gstAmount;
+
+  const previous = db.prepare('SELECT * FROM documents WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown>;
+
+  db.prepare(
+    `UPDATE documents SET
+      doc_type = ?, issue_date = ?, subtotal = ?, gst_rate = ?, gst_amount = ?, total_amount = ?, status = ?
+     WHERE id = ? AND agency_id = ? AND is_archived = 0`
+  ).run(
+    docType,
+    String(d.issue_date || todayIso()),
+    subtotal,
+    gstRate,
+    gstAmount,
+    totalAmount,
+    String(d.status || 'Sent'),
+    id,
+    req.user!.agency_id
+  );
+
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'DOCUMENT_UPDATED',
+    'document',
+    id,
+    previous,
+    { ...previous, ...d },
+    `Document ${String(previous.doc_number || id)} updated`
+  );
+  const updated = db.prepare('SELECT * FROM documents WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
+  res.json({ document: updated });
 });
 
 app.delete('/api/documents/:id/archive', authenticate, requireRoles('owner', 'admin'), (req: AuthedRequest, res) => {
@@ -4176,6 +4674,75 @@ app.post('/api/balance-sheet', authenticate, requireRoles('owner', 'admin', 'acc
   res.status(201).json({ entry });
 });
 
+app.put('/api/balance-sheet/:id', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
+  const id = req.params.id;
+  const b = req.body;
+  const accountHead = String(b.account_head || '').trim();
+  const description = String(b.description || '').trim();
+  const credit = Math.max(0, Number(b.credit_amount) || 0);
+  const debit = Math.max(0, Number(b.debit_amount) || 0);
+  if (!accountHead || (!description && credit === 0 && debit === 0)) {
+    res.status(400).json({ error: 'Account head and amount/description are required.' });
+    return;
+  }
+
+  const previous = db.prepare('SELECT * FROM balance_sheet_entries WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown> | undefined;
+  if (!previous) {
+    res.status(404).json({ error: 'Balance sheet entry not found.' });
+    return;
+  }
+
+  const entryDate = String(b.entry_date || previous.entry_date);
+  const dt = new Date(`${entryDate}T00:00:00`);
+  const monthLabel = Number.isNaN(dt.getTime()) ? 'General' : dt.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+
+  db.prepare(
+    `UPDATE balance_sheet_entries SET
+      entry_date = ?, month_label = ?, account_head = ?, category = ?, description = ?,
+      credit_amount = ?, debit_amount = ?, status = ?, source_sheet = ?
+     WHERE id = ? AND agency_id = ?`
+  ).run(
+    entryDate,
+    monthLabel,
+    accountHead,
+    String(b.category || previous.category),
+    description,
+    credit,
+    debit,
+    b.status === 'Pending' ? 'Pending' : 'Settled',
+    String(b.source_sheet || previous.source_sheet),
+    id,
+    req.user!.agency_id
+  );
+
+  // Recompute running balances for all entries from this entry forward (same agency, ordered by entry_date/created_at)
+  const allEntries = db
+    .prepare(
+      `SELECT id, entry_date, created_at, credit_amount, debit_amount FROM balance_sheet_entries WHERE agency_id = ? ORDER BY entry_date ASC, created_at ASC`
+    )
+    .all(req.user!.agency_id) as Array<{ id: string; entry_date: string; created_at: string; credit_amount: number; debit_amount: number }>;
+  let running = 0;
+  const updateBal = db.prepare('UPDATE balance_sheet_entries SET running_balance = ? WHERE id = ? AND agency_id = ?');
+  for (const e of allEntries) {
+    running = Math.round((running + Number(e.credit_amount || 0) - Number(e.debit_amount || 0)) * 100) / 100;
+    updateBal.run(running, e.id, req.user!.agency_id);
+  }
+
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'BALANCE_SHEET_ENTRY_UPDATED',
+    'balance_sheet',
+    id,
+    previous,
+    { ...previous, ...b },
+    `Ledger entry ${accountHead} updated`
+  );
+  const updated = db.prepare('SELECT * FROM balance_sheet_entries WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id);
+  res.json({ entry: updated });
+});
+
 app.delete('/api/balance-sheet/:id', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
   db.prepare('DELETE FROM balance_sheet_entries WHERE id = ? AND agency_id = ?').run(req.params.id, req.user!.agency_id);
   res.json({ ok: true });
@@ -4246,9 +4813,9 @@ app.post('/api/advance-bookings', authenticate, requireRoles('owner', 'admin', '
   res.status(201).json({ advance_booking: record });
 });
 
-app.patch('/api/advance-bookings/:id', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
+app.put('/api/advance-bookings/:id', authenticate, requireRoles('owner', 'admin', 'booking_manager'), (req: AuthedRequest, res) => {
   const id = req.params.id;
-  const existing = db.prepare('SELECT is_archived FROM advance_bookings WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as { is_archived: number } | undefined;
+  const existing = db.prepare('SELECT * FROM advance_bookings WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown> | undefined;
   if (!existing) {
     res.status(404).json({ error: 'Advance booking not found.' });
     return;
@@ -4257,15 +4824,58 @@ app.patch('/api/advance-bookings/:id', authenticate, requireRoles('owner', 'admi
     res.status(400).json({ error: 'Cannot edit an archived advance booking. Restore it first from Archive Management.' });
     return;
   }
-  const status = String(req.body.status || 'Confirmed');
+  const b = req.body;
+  const status = String(b.status || existing.status || 'Confirmed');
   if (!['Confirmed', 'Converted', 'Cancelled'].includes(status)) {
     res.status(400).json({ error: 'Invalid status.' });
     return;
   }
-  db.prepare('UPDATE advance_bookings SET status = ? WHERE id = ? AND agency_id = ? AND is_archived = 0').run(
+  const estimatedFare = Math.max(0, Number(b.estimated_fare !== undefined ? b.estimated_fare : existing.estimated_fare) || 0);
+  const advanceAmount = Math.max(0, Number(b.advance_amount !== undefined ? b.advance_amount : existing.advance_amount) || 0);
+  const balanceAmount = Math.max(0, estimatedFare - advanceAmount);
+
+  const previous = db.prepare('SELECT * FROM advance_bookings WHERE id = ? AND agency_id = ?').get(id, req.user!.agency_id) as Record<string, unknown>;
+
+  db.prepare(
+    `UPDATE advance_bookings SET
+      booking_date = ?, travel_date = ?, return_date = ?, customer_name = ?, customer_mobile = ?,
+      booked_by = ?, source_location = ?, destination = ?, vehicle_preference = ?, trip_type = ?,
+      estimated_km = ?, estimated_fare = ?, advance_amount = ?, balance_amount = ?,
+      payment_mode = ?, received_by = ?, status = ?, notes = ?
+     WHERE id = ? AND agency_id = ? AND is_archived = 0`
+  ).run(
+    String(b.booking_date || previous.booking_date),
+    String(b.travel_date || previous.travel_date),
+    String(b.return_date || previous.return_date),
+    String(b.customer_name || previous.customer_name),
+    String(b.customer_mobile || previous.customer_mobile),
+    String(b.booked_by || previous.booked_by),
+    String(b.source_location || previous.source_location),
+    String(b.destination || previous.destination),
+    String(b.vehicle_preference || previous.vehicle_preference),
+    b.trip_type === 'One Way' ? 'One Way' : 'Round Trip',
+    Math.max(0, Number(b.estimated_km !== undefined ? b.estimated_km : previous.estimated_km) || 0),
+    estimatedFare,
+    advanceAmount,
+    balanceAmount,
+    String(b.payment_mode || previous.payment_mode),
+    String(b.received_by || previous.received_by),
     status,
+    String(b.notes || previous.notes),
     id,
     req.user!.agency_id
+  );
+
+  writeFieldAudit(
+    req.user!.agency_id,
+    req.user!.email,
+    req.user!.role,
+    'ADVANCE_BOOKING_UPDATED',
+    'advance_booking',
+    id,
+    previous,
+    { ...previous, ...b },
+    `Advance ${String(previous.advance_ref || id)} updated`
   );
   const record = db.prepare('SELECT * FROM advance_bookings WHERE id = ?').get(id);
   res.json({ advance_booking: record });
@@ -4328,7 +4938,12 @@ app.post('/api/advance-bookings/:id/convert', authenticate, requireRoles('owner'
 
     const bkCount = (db.prepare('SELECT COUNT(*) as c FROM bookings WHERE agency_id = ?').get(agencyId) as { c: number }).c;
     const bkId = newId('bk');
-    const bkNum = `ST-${String(bkCount + 1).padStart(3, '0')}`;
+    let bkNum = `ST-${String(bkCount + 1).padStart(3, '0')}`;
+    let bkTry = 0;
+    while (db.prepare('SELECT id FROM bookings WHERE booking_number = ?').get(bkNum)) {
+      bkTry += 1;
+      bkNum = `ST-${String(bkCount + 1 + bkTry).padStart(3, '0')}`;
+    }
     const totalAmount = Number(adv.estimated_fare) || 0;
     const advanceAmount = Number(adv.advance_amount) || 0;
     const remainingBalance = Math.max(0, totalAmount - advanceAmount);
@@ -4395,6 +5010,12 @@ app.post('/api/advance-bookings/:id/convert', authenticate, requireRoles('owner'
     const trpId = newId('trp');
     const pickupCoord = resolveLocalHubCoord(String(adv.source_location || 'Gonda'));
     const destCoord = resolveLocalHubCoord(String(adv.destination || 'Lucknow'));
+    let tripNumber = `TRP-${String(bkCount + 1).padStart(3, '0')}`;
+    let trpTry = 0;
+    while (db.prepare('SELECT id FROM trips WHERE trip_number = ?').get(tripNumber)) {
+      trpTry += 1;
+      tripNumber = `TRP-${String(bkCount + 1 + trpTry).padStart(3, '0')}`;
+    }
     db.prepare(
       `INSERT INTO trips (
         id, agency_id, trip_number, booking_id, vehicle_id, driver_id, starting_location, destination,
@@ -4405,7 +5026,7 @@ app.post('/api/advance-bookings/:id/convert', authenticate, requireRoles('owner'
     ).run(
       trpId,
       agencyId,
-      `TRP-${String(bkCount + 1).padStart(3, '0')}`,
+      tripNumber,
       bkId,
       veh?.id || null,
       String(adv.source_location || 'Gonda'),
@@ -4503,9 +5124,37 @@ app.delete('/api/advance-bookings/:id/archive', authenticate, requireRoles('owne
   }
 });
 
+function normalizeGoogleSheetExportUrl(input: string): string {
+  const raw = String(input || '').trim();
+  if (!raw) throw new Error('Google Sheet URL is required.');
+  const m = raw.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (!m) throw new Error('Invalid Google Sheets URL.');
+  const id = m[1];
+  return `https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`;
+}
+
+app.post('/api/workbook/fetch-google-sheet', authenticate, requireRoles('owner', 'admin', 'accountant'), async (req: AuthedRequest, res) => {
+  try {
+    const url = String(req.body.url || '').trim();
+    const exportUrl = normalizeGoogleSheetExportUrl(url);
+    const response = await fetch(exportUrl, { redirect: 'follow' });
+    if (!response.ok) {
+      res.status(400).json({ error: `Failed to fetch Google Sheet (${response.status}). Make sure the sheet is shared as "Anyone with the link can view".` });
+      return;
+    }
+    const arrayBuffer = await response.arrayBuffer();
+    const parsed = parseExcelWorkbookBuffer(arrayBuffer);
+    res.json({ ok: true, source_url: exportUrl, ...parsed });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to fetch Google Sheet.' });
+  }
+});
+
 app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'accountant'), (req: AuthedRequest, res) => {
   const agencyId = req.user!.agency_id;
   const mode: 'merge' | 'replace' = req.body.mode === 'replace' ? 'replace' : 'merge';
+  const importSource: 'system' | 'excel_import' | 'google_sheet' =
+    req.body.source === 'google_sheet' ? 'google_sheet' : (req.body.source === 'system' ? 'system' : 'excel_import');
   const bookingInfoRows: ParsedSamriddhiTrip[] = Array.isArray(req.body.bookingInfoRows) ? req.body.bookingInfoRows : [];
   const balanceSheetRows: ParsedBalanceSheetRow[] = Array.isArray(req.body.balanceSheetRows) ? req.body.balanceSheetRows : [];
   const advanceBookingRows: ParsedAdvanceBookingRow[] = Array.isArray(req.body.advanceBookingRows) ? req.body.advanceBookingRows : [];
@@ -4528,26 +5177,44 @@ app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'a
       if (mode === 'replace') {
         db.prepare('DELETE FROM balance_sheet_entries WHERE agency_id = ?').run(agencyId);
       }
+      const existsBs = db.prepare(
+        `SELECT id FROM balance_sheet_entries
+         WHERE agency_id = ? AND entry_date = ? AND month_label = ? AND account_head = ? AND category = ?
+           AND description = ? AND credit_amount = ? AND debit_amount = ? AND running_balance = ? AND status = ?
+         LIMIT 1`
+      );
       const insertBs = db.prepare(
         `INSERT INTO balance_sheet_entries (
           id, agency_id, entry_date, month_label, account_head, category, description,
-          credit_amount, debit_amount, running_balance, status, source_sheet, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          credit_amount, debit_amount, running_balance, status, source_sheet, data_source, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
       for (const row of balanceSheetRows) {
+        const entryDate = String(row.entry_date || now.slice(0, 10));
+        const monthLabel = String(row.month_label || 'General');
+        const accountHead = String(row.account_head || 'Samriddhi General Ledger');
+        const category = String(row.category || 'Partner Settlement');
+        const description = String(row.description || '');
+        const credit = Math.max(0, Number(row.credit_amount) || 0);
+        const debit = Math.max(0, Number(row.debit_amount) || 0);
+        const running = Number(row.running_balance) || 0;
+        const status = row.status === 'Pending' ? 'Pending' : 'Settled';
+        const dup = existsBs.get(agencyId, entryDate, monthLabel, accountHead, category, description, credit, debit, running, status);
+        if (dup) continue;
         insertBs.run(
           newId('bs'),
           agencyId,
-          String(row.entry_date || now.slice(0, 10)),
-          String(row.month_label || 'General'),
-          String(row.account_head || 'Samriddhi General Ledger'),
-          String(row.category || 'Partner Settlement'),
-          String(row.description || ''),
-          Math.max(0, Number(row.credit_amount) || 0),
-          Math.max(0, Number(row.debit_amount) || 0),
-          Number(row.running_balance) || 0,
-          row.status === 'Pending' ? 'Pending' : 'Settled',
+          entryDate,
+          monthLabel,
+          accountHead,
+          category,
+          description,
+          credit,
+          debit,
+          running,
+          status,
           'Balance Sheet',
+          importSource,
           now
         );
         importedBalance++;
@@ -4559,37 +5226,69 @@ app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'a
       if (mode === 'replace') {
         db.prepare('DELETE FROM advance_bookings WHERE agency_id = ?').run(agencyId);
       }
+      const existsAdvByRef = db.prepare(
+        `SELECT id FROM advance_bookings WHERE agency_id = ? AND advance_ref = ? LIMIT 1`
+      );
+      const existsAdvFp = db.prepare(
+        `SELECT id FROM advance_bookings
+         WHERE agency_id = ? AND booking_date = ? AND travel_date = ? AND customer_name = ? AND customer_mobile = ?
+           AND source_location = ? AND destination = ? AND advance_amount = ? AND estimated_fare = ?
+         LIMIT 1`
+      );
       const insertAdv = db.prepare(
         `INSERT INTO advance_bookings (
           id, agency_id, advance_ref, booking_date, travel_date, return_date, customer_name,
           customer_mobile, booked_by, source_location, destination, vehicle_preference, trip_type,
           estimated_km, estimated_fare, advance_amount, balance_amount, payment_mode, received_by,
-          status, notes, converted_booking_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+          status, notes, converted_booking_id, data_source, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
       );
       for (const row of advanceBookingRows) {
+        const advanceRef = String(row.advance_ref || '').trim();
+        const bookingDate = String(row.booking_date || now.slice(0, 10));
+        const travelDate = String(row.travel_date || now.slice(0, 10));
+        const returnDate = String(row.return_date || row.travel_date || now.slice(0, 10));
+        const customerName = String(row.customer_name || 'Guest');
+        const customerMobile = String(row.customer_mobile || '');
+        const bookedBy = String(row.booked_by || 'Direct / Self');
+        const sourceLocation = String(row.source_location || 'Gonda');
+        const destination = String(row.destination || 'Lucknow');
+        const vehiclePreference = String(row.vehicle_preference || 'Ertiga');
+        const tripType = row.trip_type === 'One Way' ? 'One Way' : 'Round Trip';
+        const estimatedKm = Math.max(0, Number(row.estimated_km) || 0);
+        const estimatedFare = Math.max(0, Number(row.estimated_fare) || 0);
+        const advanceAmount = Math.max(0, Number(row.advance_amount) || 0);
+        const balanceAmount = Math.max(0, Number(row.balance_amount) || 0);
+        const paymentMode = String(row.payment_mode || 'UPI');
+        const receivedBy = String(row.received_by || 'Alok Misra');
+        const status = ['Confirmed', 'Converted', 'Cancelled'].includes(row.status) ? row.status : 'Confirmed';
+        const notes = String(row.notes || '');
+        const dup = (advanceRef ? existsAdvByRef.get(agencyId, advanceRef) : null)
+          || existsAdvFp.get(agencyId, bookingDate, travelDate, customerName, customerMobile, sourceLocation, destination, advanceAmount, estimatedFare);
+        if (dup) continue;
         insertAdv.run(
           newId('adv'),
           agencyId,
-          String(row.advance_ref || `ADV-${Date.now().toString().slice(-4)}`),
-          String(row.booking_date || now.slice(0, 10)),
-          String(row.travel_date || now.slice(0, 10)),
-          String(row.return_date || row.travel_date || now.slice(0, 10)),
-          String(row.customer_name || 'Guest'),
-          String(row.customer_mobile || ''),
-          String(row.booked_by || 'Direct / Self'),
-          String(row.source_location || 'Gonda'),
-          String(row.destination || 'Lucknow'),
-          String(row.vehicle_preference || 'Ertiga'),
-          row.trip_type === 'One Way' ? 'One Way' : 'Round Trip',
-          Math.max(0, Number(row.estimated_km) || 0),
-          Math.max(0, Number(row.estimated_fare) || 0),
-          Math.max(0, Number(row.advance_amount) || 0),
-          Math.max(0, Number(row.balance_amount) || 0),
-          String(row.payment_mode || 'UPI'),
-          String(row.received_by || 'Alok Misra'),
-          ['Confirmed', 'Converted', 'Cancelled'].includes(row.status) ? row.status : 'Confirmed',
-          String(row.notes || ''),
+          advanceRef || `ADV-${Date.now().toString().slice(-6)}`,
+          bookingDate,
+          travelDate,
+          returnDate,
+          customerName,
+          customerMobile,
+          bookedBy,
+          sourceLocation,
+          destination,
+          vehiclePreference,
+          tripType,
+          estimatedKm,
+          estimatedFare,
+          advanceAmount,
+          balanceAmount,
+          paymentMode,
+          receivedBy,
+          status,
+          notes,
+          importSource,
           now
         );
         importedAdvance++;
@@ -4619,15 +5318,35 @@ app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'a
       ).c;
 
       let seqOffset = mode === 'replace' ? 0 : existingBkCount;
+      const existsBkByNumber = db.prepare('SELECT id FROM bookings WHERE agency_id = ? AND booking_number = ? LIMIT 1');
+      const existsBkFingerprint = db.prepare(
+        `SELECT id FROM bookings
+         WHERE agency_id = ? AND journey_start_date = ? AND LOWER(customer_name) = LOWER(?) AND mobile = ?
+           AND LOWER(pickup_location) = LOWER(?) AND LOWER(destination) = LOWER(?)
+         LIMIT 1`
+      );
 
       for (const t of bookingInfoRows) {
         seqOffset++;
-        const bkNum =
-          mode === 'replace'
-            ? `ST-${String(t.sno || seqOffset).padStart(3, '0')}`
-            : `ST-IMP-${String(seqOffset).padStart(3, '0')}`;
+        const sheetBkNum = `ST-${String(t.sno || seqOffset).padStart(3, '0')}`;
+        // Dedupe: skip if same booking number already exists, or same trip fingerprint exists
+        const bkNum = sheetBkNum;
+        const existingByNum = existsBkByNumber.get(agencyId, bkNum) as { id: string } | undefined;
+        const existingByFp = !existingByNum
+          ? existsBkFingerprint.get(
+              agencyId,
+              t.startDate || now.slice(0, 10),
+              t.customerName || 'Guest',
+              t.customerMobile || '',
+              t.source || 'Gonda',
+              t.destination || 'Lucknow'
+            ) as { id: string } | undefined
+          : undefined;
+        if (existingByNum || existingByFp) {
+          continue;
+        }
         const existingCheck = db.prepare('SELECT id FROM bookings WHERE booking_number = ?').get(bkNum);
-        const finalBkNum = existingCheck ? `${bkNum}-${Date.now().toString().slice(-3)}` : bkNum;
+        const finalBkNum = existingCheck ? `${bkNum}-${Date.now().toString().slice(-4)}` : bkNum;
 
         let cust = db
           .prepare('SELECT id FROM customers WHERE agency_id = ? AND LOWER(full_name) = LOWER(?) LIMIT 1')
@@ -4688,8 +5407,8 @@ app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'a
             estimated_duration_mins, booking_type, pricing_mode, per_km_rate, min_km_per_day,
             fixed_package_amount, driver_allowance, toll_amount, parking_amount, state_tax_amount,
             extra_charges, discount_amount, gst_rate, gst_amount, total_amount, advance_amount,
-            paid_amount, remaining_balance, status, special_instructions, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, 4, ?, ?, ?, ?, ?, 250, ?, ?, ?, ?, 0, 0, 0, 0, 0, ?, 0, ?, ?, ?, ?, ?, ?)`
+            paid_amount, remaining_balance, status, special_instructions, data_source, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, 4, ?, ?, ?, ?, ?, 250, ?, ?, ?, ?, 0, 0, 0, 0, 0, ?, 0, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           bkId,
           agencyId,
@@ -4722,6 +5441,7 @@ app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'a
           remBal,
           t.status || 'Completed',
           `Booked By: ${t.bookedBy || 'Direct / Self'} · Fuel: ${t.fuelRaw || 'CNG'}${t.finalStatusNote ? ` · ${t.finalStatusNote}` : ''}`,
+          importSource,
           now,
           now
         );
@@ -4785,8 +5505,8 @@ app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'a
         const addExp = (cat: string, amt: number, desc: string) => {
           if (!(amt > 0)) return;
           db.prepare(
-            `INSERT INTO expenses (id, agency_id, expense_number, expense_date, category, scope, amount, payment_method, booking_id, trip_id, vehicle_id, driver_id, description, receipt_name, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, 'trip', ?, 'Cash', ?, ?, ?, ?, ?, '', ?, ?)`
+            `INSERT INTO expenses (id, agency_id, expense_number, expense_date, category, scope, amount, payment_method, booking_id, trip_id, vehicle_id, driver_id, description, receipt_name, created_by, paid_to, created_at)
+             VALUES (?, ?, ?, ?, ?, 'trip', ?, 'Cash', ?, ?, ?, ?, ?, '', ?, ?, ?)`
           ).run(
             newId('exp'),
             agencyId,
@@ -4800,6 +5520,7 @@ app.post('/api/workbook/import', authenticate, requireRoles('owner', 'admin', 'a
             drv.id,
             desc,
             req.user!.email,
+            '',
             now
           );
         };

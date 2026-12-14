@@ -191,6 +191,7 @@ export function initializeDatabaseSchema() {
       remaining_balance REAL NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'Confirmed',
       special_instructions TEXT NOT NULL DEFAULT '',
+      data_source TEXT NOT NULL DEFAULT 'system',
       is_archived INTEGER NOT NULL DEFAULT 0,
       archived_at TEXT DEFAULT NULL,
       archived_by TEXT DEFAULT NULL,
@@ -361,6 +362,17 @@ export function initializeDatabaseSchema() {
     `ALTER TABLE advance_bookings ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE advance_bookings ADD COLUMN archived_at TEXT DEFAULT NULL`,
     `ALTER TABLE advance_bookings ADD COLUMN archived_by TEXT DEFAULT NULL`,
+    `ALTER TABLE bookings ADD COLUMN data_source TEXT NOT NULL DEFAULT 'system'`,
+    `ALTER TABLE advance_bookings ADD COLUMN data_source TEXT NOT NULL DEFAULT 'system'`,
+    `ALTER TABLE balance_sheet_entries ADD COLUMN data_source TEXT NOT NULL DEFAULT 'system'`,
+    `ALTER TABLE expenses ADD COLUMN expense_number TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE expenses ADD COLUMN scope TEXT NOT NULL DEFAULT 'trip'`,
+    `ALTER TABLE expenses ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'Cash'`,
+    `ALTER TABLE expenses ADD COLUMN trip_id TEXT REFERENCES trips(id) ON DELETE SET NULL`,
+    `ALTER TABLE expenses ADD COLUMN description TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE expenses ADD COLUMN receipt_name TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE expenses ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE expenses ADD COLUMN idempotency_key TEXT`,
   ];
   for (const sql of safeMigrations) {
     try {
