@@ -8,6 +8,7 @@ const { db, dbPath: DB_PATH } = openDatabaseWithFallback(process.env.DATABASE_PA
 export { db, DB_PATH };
 
 export function initializeDatabaseSchema() {
+  try {
   db.exec(`
     CREATE TABLE IF NOT EXISTS agencies (
       id TEXT PRIMARY KEY,
@@ -91,7 +92,6 @@ export function initializeDatabaseSchema() {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_customers_agency ON customers(agency_id, customer_code);
-    CREATE INDEX IF NOT EXISTS idx_customers_archived ON customers(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS drivers (
       id TEXT PRIMARY KEY,
@@ -117,7 +117,6 @@ export function initializeDatabaseSchema() {
       created_at TEXT NOT NULL
     );
 
-    CREATE INDEX IF NOT EXISTS idx_drivers_archived ON drivers(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS vehicles (
       id TEXT PRIMARY KEY,
@@ -146,7 +145,6 @@ export function initializeDatabaseSchema() {
     );
 
     CREATE INDEX IF NOT EXISTS idx_vehicles_agency ON vehicles(agency_id, status);
-    CREATE INDEX IF NOT EXISTS idx_vehicles_archived ON vehicles(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS bookings (
       id TEXT PRIMARY KEY,
@@ -199,7 +197,6 @@ export function initializeDatabaseSchema() {
       updated_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_bookings_agency ON bookings(agency_id, journey_start_date DESC);
-    CREATE INDEX IF NOT EXISTS idx_bookings_archived ON bookings(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS expenses (
       id TEXT PRIMARY KEY,
@@ -220,7 +217,6 @@ export function initializeDatabaseSchema() {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_expenses_agency ON expenses(agency_id, expense_date DESC);
-    CREATE INDEX IF NOT EXISTS idx_expenses_archived ON expenses(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS payments (
       id TEXT PRIMARY KEY,
@@ -239,7 +235,6 @@ export function initializeDatabaseSchema() {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_payments_agency ON payments(agency_id, payment_date DESC);
-    CREATE INDEX IF NOT EXISTS idx_payments_archived ON payments(agency_id, is_archived);
 
     CREATE TABLE IF NOT EXISTS record_archives (
       id TEXT PRIMARY KEY,
@@ -301,6 +296,9 @@ export function initializeDatabaseSchema() {
       updated_at TEXT NOT NULL
     );
   `);
+  } catch (err) {
+    console.warn('[db] Schema bootstrap had a non-fatal issue (will continue with migrations):', err instanceof Error ? err.message : err);
+  }
 
   const safeMigrations = [
     `ALTER TABLE customers ADD COLUMN gst_number TEXT NOT NULL DEFAULT ''`,
@@ -379,6 +377,27 @@ export function initializeDatabaseSchema() {
       db.exec(sql);
     } catch {
       // Column already exists
+    }
+  }
+
+  const safeIndexes = [
+    `CREATE INDEX IF NOT EXISTS idx_customers_archived ON customers(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_drivers_archived ON drivers(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_vehicles_archived ON vehicles(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_bookings_archived ON bookings(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_expenses_archived ON expenses(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_payments_archived ON payments(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_customer_payments_archived ON customer_payments(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_driver_payments_archived ON driver_payments(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_trips_archived ON trips(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_documents_archived ON documents(agency_id, is_archived)`,
+    `CREATE INDEX IF NOT EXISTS idx_advance_bookings_archived ON advance_bookings(agency_id, is_archived)`,
+  ];
+  for (const sql of safeIndexes) {
+    try {
+      db.exec(sql);
+    } catch {
+      // Table/column may not exist in this DB shape
     }
   }
 }
