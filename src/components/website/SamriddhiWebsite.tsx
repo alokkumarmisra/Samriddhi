@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CalendarCheck, Compass, Home, MessageSquare } from 'lucide-react';
 import type { WebsiteConfig } from '../../utils/websiteCatalog';
 import { AboutPage } from './AboutPage';
+import { ProfitCalculatorPage } from './ProfitCalculatorPage';
 import { ContactPage } from './ContactPage';
 import { EnquiryModal } from './EnquiryModal';
 import { HomePage } from './HomePage';
@@ -16,7 +17,10 @@ interface SamriddhiWebsiteProps {
   onOpenEmulator?: () => void;
 }
 
+const CALCULATOR_PATH = '/profit-calculator';
+
 function pageFromPath(pathname: string): PublicPage {
+  if (pathname.startsWith(CALCULATOR_PATH)) return 'calculator';
   if (pathname.startsWith('/packages')) return 'packages';
   if (pathname.startsWith('/about')) return 'about';
   if (pathname.startsWith('/contact')) return 'contact';
@@ -25,6 +29,7 @@ function pageFromPath(pathname: string): PublicPage {
 
 function pathForPage(page: PublicPage): string {
   if (page === 'home') return '/';
+  if (page === 'calculator') return CALCULATOR_PATH;
   return `/${page}`;
 }
 
@@ -96,6 +101,9 @@ export const SamriddhiWebsite: React.FC<SamriddhiWebsiteProps> = ({
             websiteConfig={websiteConfig}
             onBookNow={onOpenBookingApp}
           />
+        )}
+        {currentPage === 'calculator' && (
+          <ProfitCalculatorPage />
         )}
       </main>
 

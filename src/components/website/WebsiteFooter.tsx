@@ -79,6 +79,11 @@ export const WebsiteFooter: React.FC<WebsiteFooterProps> = ({
               </button>
             </li>
             <li>
+              <button type="button" onClick={() => go('calculator')} className="hover:text-white transition-colors">
+                Profit Calculator
+              </button>
+            </li>
+            <li>
               <button type="button" onClick={onBookNow} className="font-semibold text-amber-300 hover:text-amber-200 transition-colors">
                 BOOK NOW!
               </button>

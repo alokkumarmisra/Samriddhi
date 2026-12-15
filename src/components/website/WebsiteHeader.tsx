@@ -4,7 +4,7 @@ import { mediaAssetLookup } from '../../data/tourMedia';
 import { parsePhoneEntries } from '../../utils/websiteCatalog';
 import { PWAInstallButton } from '../../pwa/PWAInstallPrompt';
 
-export type PublicPage = 'home' | 'packages' | 'about' | 'contact';
+export type PublicPage = 'home' | 'packages' | 'about' | 'contact' | 'calculator';
 
 interface WebsiteHeaderProps {
   currentPage: PublicPage;
@@ -19,6 +19,7 @@ const NAV_LINKS: Array<{ id: PublicPage; label: string }> = [
   { id: 'home', label: 'Home' },
   { id: 'packages', label: 'Tour Packages' },
   { id: 'about', label: 'About Us' },
+  { id: 'calculator', label: 'Profit Calculator' },
   { id: 'contact', label: 'Contact & Enquire' },
 ];
 
