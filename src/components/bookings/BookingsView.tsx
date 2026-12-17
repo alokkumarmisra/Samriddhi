@@ -119,9 +119,9 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
     destination: '',
     stopsText: '',
     journey_start_date: today,
-    journey_start_time: '08:00',
+    journey_start_time: '09:00',
     journey_end_date: today,
-    journey_end_time: '20:00',
+    journey_end_time: '22:00',
     is_return_journey: true,
     vehicle_category: 'MUV',
     assigned_vehicle_id: '',
@@ -166,9 +166,9 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
       destination: '',
       stopsText: '',
       journey_start_date: today,
-      journey_start_time: '08:00',
+      journey_start_time: '09:00',
       journey_end_date: today,
-      journey_end_time: '20:00',
+      journey_end_time: '22:00',
       is_return_journey: true,
       vehicle_category: 'MUV',
       assigned_vehicle_id: '',
@@ -1093,7 +1093,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                   <div>
                     <label htmlFor="bk-est-km" className="block font-medium mb-1">Est. Distance (KM)</label>
                     <input
@@ -1131,7 +1131,7 @@ export const BookingsView: React.FC<BookingsViewProps> = ({
                       </div>
                     </>
                   ) : (
-                    <div className="sm:col-span-2">
+                    <div>
                       <label htmlFor="bk-pkg" className="block font-medium mb-1">Fixed Package Amount (₹)</label>
                       <input
                         id="bk-pkg"
