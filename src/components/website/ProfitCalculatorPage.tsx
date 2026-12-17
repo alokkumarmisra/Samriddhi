@@ -1,24 +1,10 @@
 /**
- * Samriddhi Travels — Public 7-Seater Car Trip Cost & Agent Commission Calculator
- *
- * Fully public, client-side calculator. No authentication required. All inputs are
- * editable illustrative defaults stored only in the browser — they never touch
- * official company commission settings, vehicle cost profiles, bookings, agent
- * ledger, or customer records.
+ * Samriddhi Travels - Vehicle Rental Deal Profitability Calculator
+ * Public, client-side. No TMS records created.
+ * Business settings are editable only via admin unlock (local UI gate).
  */
-import React, { useCallback, useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowRight,
-  Clipboard,
-  Copy,
-  Download,
-  FileText,
-  HelpCircle,
-  Link,
-  RefreshCw,
-  Share2,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Calculator as CalculatorIcon, Copy, Download, FileText, HelpCircle, Link, RotateCcw } from 'lucide-react';
 import { formatINR } from '../../utils/formatters';
 import {
   computeCarCommission,
@@ -32,756 +18,490 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 const CALC_PATH = '/profit-calculator';
+const ADMIN_SETTINGS_KEY = 'st_profit_calc_admin_settings_v1';
 
-interface FieldDef {
-  key: keyof CarCommissionInputs;
-  label: string;
-  suffix: string;
-  placeholder?: string;
-  hint?: string;
-  group: 'booking' | 'distance-fuel' | 'expenses' | 'reserves-per-km' | 'financial';
-}
+type AdminSettings = Pick<
+  CarCommissionInputs,
+  | 'includedKmPerDay'
+  | 'extraKmRate'
+  | 'driverDailyAllowance'
+  | 'driverNightCharge'
+  | 'mileageKmPerL'
+  | 'fuelPricePerLitre'
+  | 'maintenanceReservePerKm'
+  | 'minimumTargetProfitPerDay'
+  | 'negotiationBufferPercent'
+  | 'gstPercent'
+  | 'gstMode'
+>;
 
-const FIELD_DEFS: FieldDef[] = [
-  // Booking
-  { key: 'bookingAmount', label: 'Booking Amount', suffix: '₹', group: 'booking', hint: 'Total amount collected from the customer for the trip.' },
-  { key: 'taxAmount', label: 'Tax Amount (GST)', suffix: '₹', group: 'booking', hint: 'Tax deducted to arrive at net booking revenue.' },
-  // Distance & fuel
-  { key: 'distanceKm', label: 'Total Distance', suffix: 'KM', group: 'distance-fuel', hint: 'Total trip distance in kilometres.' },
-  { key: 'mileageKmPerL', label: 'Vehicle Mileage', suffix: 'KM/L', group: 'distance-fuel', hint: 'Kilometres the vehicle travels per litre of fuel.' },
-  { key: 'fuelPricePerLitre', label: 'Fuel Price', suffix: '₹/L', group: 'distance-fuel', hint: 'Current fuel price per litre.' },
-  // Expenses (flat)
-  { key: 'driverAllowance', label: 'Driver Allowance', suffix: '₹', group: 'expenses', hint: 'Driver bata / allowance for the trip.' },
-  { key: 'tollCharges', label: 'Toll Charges', suffix: '₹', group: 'expenses', hint: 'Total highway toll charges.' },
-  { key: 'parkingCharges', label: 'Parking Charges', suffix: '₹', group: 'expenses', hint: 'Total parking charges.' },
-  { key: 'cleaningExpenses', label: 'Cleaning Expenses', suffix: '₹', group: 'expenses', hint: 'Vehicle cleaning cost after the trip.' },
-  { key: 'otherExpenses', label: 'Other Expenses', suffix: '₹', group: 'expenses', hint: 'Any miscellaneous trip expenses.' },
-  { key: 'overheadAllocation', label: 'Overhead Allocation', suffix: '₹', group: 'expenses', hint: 'Allocated business overhead for this trip.' },
-  // Reserves per KM
-  { key: 'maintenanceReservePerKm', label: 'Maintenance Reserve', suffix: '₹/KM', group: 'reserves-per-km', hint: 'Reserve set aside per kilometre for maintenance.' },
-  { key: 'tyreReservePerKm', label: 'Tyre Reserve', suffix: '₹/KM', group: 'reserves-per-km', hint: 'Reserve set aside per kilometre for tyre wear.' },
-  { key: 'insurancePermitReservePerKm', label: 'Insurance / Permit Reserve', suffix: '₹/KM', group: 'reserves-per-km', hint: 'Reserve set aside per kilometre for insurance and permits.' },
-  { key: 'depreciationReservePerKm', label: 'Depreciation Reserve', suffix: '₹/KM', group: 'reserves-per-km', hint: 'Reserve set aside per kilometre for vehicle depreciation.' },
-  // Commission
-  { key: 'agentCommissionPercent', label: 'Agent Commission %', suffix: '%', group: 'financial', hint: 'Commission percentage applied to positive operating profit.' },
+const ADMIN_SETTINGS_FIELDS: (keyof AdminSettings)[] = [
+  'includedKmPerDay',
+  'extraKmRate',
+  'driverDailyAllowance',
+  'driverNightCharge',
+  'mileageKmPerL',
+  'fuelPricePerLitre',
+  'maintenanceReservePerKm',
+  'minimumTargetProfitPerDay',
+  'negotiationBufferPercent',
+  'gstPercent',
+  'gstMode',
 ];
 
-const GROUP_LABELS: Record<FieldDef['group'], string> = {
-  booking: 'Booking & Tax',
-  'distance-fuel': 'Distance & Fuel',
-  expenses: 'Flat Expenses',
-  'reserves-per-km': 'Per-KM Reserves',
-  financial: 'Agent Commission',
-};
+function pickAdminSettings(i: CarCommissionInputs): AdminSettings {
+  return {
+    includedKmPerDay: i.includedKmPerDay,
+    extraKmRate: i.extraKmRate,
+    driverDailyAllowance: i.driverDailyAllowance,
+    driverNightCharge: i.driverNightCharge,
+    mileageKmPerL: i.mileageKmPerL,
+    fuelPricePerLitre: i.fuelPricePerLitre,
+    maintenanceReservePerKm: i.maintenanceReservePerKm,
+    minimumTargetProfitPerDay: i.minimumTargetProfitPerDay,
+    negotiationBufferPercent: i.negotiationBufferPercent,
+    gstPercent: i.gstPercent,
+    gstMode: i.gstMode,
+  };
+}
+
+function loadAdminSettings(): Partial<AdminSettings> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(ADMIN_SETTINGS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Partial<AdminSettings> = {};
+    for (const k of ADMIN_SETTINGS_FIELDS) {
+      const v = parsed[k];
+      if (k === 'gstMode') {
+        if (v === 'none' || v === 'exclusive' || v === 'inclusive') (out as any)[k] = v;
+        continue;
+      }
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) (out as any)[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveAdminSettings(settings: AdminSettings) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(ADMIN_SETTINGS_KEY, JSON.stringify(settings));
+}
 
 function clampDecimals(value: number, decimals = 2): number {
   const factor = Math.pow(10, decimals);
   return Math.round(value * factor) / factor;
 }
-
-function formatKm(value: number): string {
+function fmtKm(value: number): string {
   return Number.isFinite(value) ? value.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : '0';
 }
 
-export function ProfitCalculatorPage(): React.ReactElement {
-  const [inputs, setInputs] = useState<CarCommissionInputs>(() =>
-    searchParamsToInputs(typeof window !== 'undefined' ? window.location.search : ''),
-  );
-  const [copied, setCopied] = useState(false);
-  const [shareId, setShareId] = useState<string | null>(null);
+type NumKey = { [K in keyof CarCommissionInputs]: CarCommissionInputs[K] extends number ? K : never }[keyof CarCommissionInputs];
+type StrKey = { [K in keyof CarCommissionInputs]: CarCommissionInputs[K] extends string ? K : never }[keyof CarCommissionInputs];
 
-  // Sync inputs to the shareable URL without reloading the page.
-  useMemo(() => {
+function NumField(props: { label: string; value: number; onChange: (v: number) => void; suffix?: string; hint?: string; className?: string; min?: number; disabled?: boolean; step?: number; type?: 'text' | 'number'; readOnly?: boolean; }) {
+  const inputType = props.type ?? (props.step !== undefined ? 'number' : 'text');
+  const readOnly = props.readOnly || props.disabled;
+  return (
+    <label className={`block ${props.className || ''}`}>
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <span className="text-[11px] sm:text-xs font-medium text-slate-600">{props.label}</span>
+        {props.suffix && <span className="text-[10px] font-semibold text-amber-700">{props.suffix}</span>}
+      </div>
+      <input type={inputType} inputMode="decimal" step={props.step} min={props.min ?? 0} value={String(props.value)} readOnly={readOnly} disabled={props.disabled}
+        onChange={(e) => { if (readOnly) return; const raw = e.target.value.trim(); if (raw === '') { props.onChange(props.min ?? 0); return; } const n = Number(raw); const min = props.min ?? 0; props.onChange(Number.isFinite(n) ? Math.max(min, n) : min); }}
+        className={`w-full px-3 py-2 text-sm rounded-lg border border-slate-200 outline-none ${readOnly ? 'bg-slate-50 text-slate-600 cursor-default' : 'bg-white focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500'}`} />
+      {props.hint && <span className="block mt-1 text-[10px] text-slate-400 leading-tight">{props.hint}</span>}
+    </label>
+  );
+}
+
+function SectionCard(props: { title: string; subtitle?: string; children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h2 className="text-sm sm:text-base font-semibold text-slate-800">{props.title}</h2>
+          {props.subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{props.subtitle}</p>}
+        </div>
+        {props.right}
+      </div>
+      {props.children}
+    </div>
+  );
+}
+
+function Stat(props: { label: string; value: string; tone?: 'neutral' | 'good' | 'bad' | 'warn'; sub?: string }) {
+  const tone = props.tone || 'neutral';
+  const cls = tone === 'good' ? 'bg-emerald-50 border-emerald-100 text-emerald-900'
+    : tone === 'bad' ? 'bg-red-50 border-red-100 text-red-900'
+    : tone === 'warn' ? 'bg-amber-50 border-amber-100 text-amber-900'
+    : 'bg-white border-slate-200 text-slate-900';
+  return (
+    <div className={`rounded-xl border p-3 ${cls}`}>
+      <p className="text-[10px] sm:text-xs font-medium opacity-80">{props.label}</p>
+      <p className="mt-1 text-lg font-bold tabular-nums">{props.value}</p>
+      {props.sub && <p className="mt-0.5 text-[10px] opacity-75">{props.sub}</p>}
+    </div>
+  );
+}
+
+export function ProfitCalculatorPage(): React.ReactElement {
+  const [inputs, setInputs] = useState<CarCommissionInputs>(() => {
+    const base = searchParamsToInputs(typeof window !== 'undefined' ? window.location.search : '');
+    const admin = loadAdminSettings();
+    return { ...base, ...admin, customExpenses: base.customExpenses || [] };
+  });
+  const [copied, setCopied] = useState(false);
+  const [counterOffer, setCounterOffer] = useState<number>(0);
+
+  useEffect(() => {
     if (typeof window === 'undefined' || !window.history) return;
-    const currentParams = new URLSearchParams(window.location.search);
-    const nextParams = inputsToSearchParams(inputs);
-    const nextString = nextParams.toString();
-    if (currentParams.toString() !== nextString) {
-      const newUrl = `${window.location.pathname}?${nextString}`;
-      window.history.replaceState({}, '', newUrl);
-    }
+    const next = inputsToSearchParams(inputs).toString();
+    if (new URLSearchParams(window.location.search).toString() !== next) window.history.replaceState({}, '', `${window.location.pathname}?${next}`);
+  }, [inputs]);
+
+  useEffect(() => {
+    // Persist business settings locally for convenience.
+    saveAdminSettings(pickAdminSettings(inputs));
   }, [inputs]);
 
   const results: CarCommissionResults = useMemo(() => computeCarCommission(inputs), [inputs]);
 
-  const handleInputChange = useCallback(
-    (key: keyof CarCommissionInputs, value: string) => {
-      const parsed = Number(value);
-      setInputs((prev) => ({ ...prev, [key]: Number.isFinite(parsed) ? Math.max(0, parsed) : prev[key] }));
-    },
-    [],
-  );
-
-  const handleReset = useCallback(() => {
-    setInputs({ ...DEFAULT_CAR_COMMISSION_INPUTS });
-    setCopied(false);
-    if (typeof window !== 'undefined' && window.history) {
-      window.history.replaceState({}, '', CALC_PATH);
-    }
+  const setNum = useCallback(<K extends NumKey>(key: K, value: number) => {
+    setInputs((prev) => ({ ...prev, [key]: Math.max(0, value) }));
   }, []);
 
-  const fieldValue = useCallback(
-    (key: keyof CarCommissionInputs) => String(inputs[key]),
-    [inputs],
-  );
+  const handleReset = useCallback(() => {
+    const admin = loadAdminSettings();
+    setInputs({ ...DEFAULT_CAR_COMMISSION_INPUTS, ...admin, customExpenses: [] });
+    setCounterOffer(0);
+    setCopied(false);
+    if (typeof window !== 'undefined' && window.history) window.history.replaceState({}, '', CALC_PATH);
+  }, []);
 
-  // --- Export helpers -------------------------------------------------------
 
-  const buildCsvRows = useCallback((): string => {
-    const lines: string[] = [];
-    const escape = (v: string) => `"${String(v).replace(/"/g, '""')}"`;
-    lines.push(['Field', 'Value'].map(escape).join(','));
-    const add = (label: string, value: string | number) => {
-      const rendered = typeof value === 'number' ? clampDecimals(value).toString() : String(value);
-      lines.push([escape(label), escape(rendered)].join(','));
-    };
-    lines.push(['Section', ''].map(escape).join(','));
-    add('Booking Amount', inputs.bookingAmount);
-    add('Tax Amount', inputs.taxAmount);
-    add('Total Distance (KM)', inputs.distanceKm);
-    add('Vehicle Mileage (KM/L)', inputs.mileageKmPerL);
-    add('Fuel Price (₹/L)', inputs.fuelPricePerLitre);
-    add('Driver Allowance', inputs.driverAllowance);
-    add('Toll Charges', inputs.tollCharges);
-    add('Parking Charges', inputs.parkingCharges);
-    add('Cleaning Expenses', inputs.cleaningExpenses);
-    add('Other Expenses', inputs.otherExpenses);
-    add('Overhead Allocation', inputs.overheadAllocation);
-    lines.push(['', ''].map(escape).join(','));
-    lines.push(['Per-KM Reserves', ''].map(escape).join(','));
-    add('Maintenance Reserve (₹/KM)', inputs.maintenanceReservePerKm);
-    add('Tyre Reserve (₹/KM)', inputs.tyreReservePerKm);
-    add('Insurance / Permit Reserve (₹/KM)', inputs.insurancePermitReservePerKm);
-    add('Depreciation Reserve (₹/KM)', inputs.depreciationReservePerKm);
-    lines.push(['', ''].map(escape).join(','));
-    lines.push(['Results', ''].map(escape).join(','));
-    add('Fuel Cost', results.fuelCost);
-    add('Maintenance Reserve', results.maintenanceReserve);
-    add('Tyre Reserve', results.tyreReserve);
-    add('Insurance Reserve', results.insuranceReserve);
-    add('Depreciation Reserve', results.depreciationReserve);
-    add('Total Operating Expenses', results.totalOperatingExpenses);
-    add('Net Booking Revenue', results.netBookingRevenue);
-    add('Operating Profit', results.operatingProfit);
-    add('Agent Commission %', inputs.agentCommissionPercent);
-    add('Agent Commission', results.agentCommission);
-    add('Retained Profit', results.retainedProfit);
-    add('Profit Margin %', clampDecimals(results.profitMarginPercent));
-    add('Is Loss', results.isLoss ? 'Yes' : 'No');
-    lines.push(['', ''].map(escape).join(','));
-    lines.push(['Generated', ''].map(escape).join(','));
-    add('Calculator', escape('Samriddhi Travels — 7-Seater Profit Calculator'));
-    add('URL', escape(`${window.location.origin}${CALC_PATH}`));
+  const shareUrl = useMemo(() => (typeof window === 'undefined' ? CALC_PATH : `${window.location.origin}${CALC_PATH}?${inputsToSearchParams(inputs).toString()}`), [inputs]);
+  const handleCopyLink = useCallback(() => { if (!navigator.clipboard) return; navigator.clipboard.writeText(shareUrl).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }); }, [shareUrl]);
+
+  const offerForEval = inputs.customerOfferAmount > 0 ? inputs.customerOfferAmount : 0;
+
+  const counterEval = useMemo(() => {
+    const offer = Math.max(0, counterOffer);
+    const gstFactor = (inputs.gstMode === 'exclusive' || inputs.gstMode === 'inclusive') && inputs.gstPercent > 0 ? (1 + inputs.gstPercent / 100) : 1;
+    const netOffer = inputs.gstMode === 'inclusive' && inputs.gstPercent > 0
+      ? offer / gstFactor
+      : (inputs.gstMode === 'exclusive' && inputs.gstPercent > 0 ? offer : offer - Math.max(0, inputs.taxAmount) - Math.max(0, inputs.refundableDeposit));
+    const profit = netOffer - results.totalOperatingExpenses;
+    const perDay = inputs.bookingDays > 0 ? profit / inputs.bookingDays : profit;
+    const diff = profit - results.minimumTargetProfit;
+    const achieves = offer >= results.minimumRequiredPrice;
+    const status = netOffer < results.totalOperatingExpenses ? 'LOSS' : (profit < results.minimumTargetProfit ? 'BELOW TARGET' : 'TARGET MET');
+    return { offer, profit, perDay, diff, achieves, status };
+  }, [counterOffer, results.totalOperatingExpenses, results.minimumTargetProfit, results.minimumRequiredPrice, inputs.bookingDays, inputs.gstMode, inputs.gstPercent, inputs.taxAmount, inputs.refundableDeposit]);
+
+  const buildSummary = useCallback(() => {
+    const lines = [
+      `Samriddhi Travels - Profit Calculator`,
+      `Booking Days: ${inputs.bookingDays}`,
+      `Total Distance (KM): ${inputs.actualKm}`,
+      `Customer Offered Amount: ${formatINR(offerForEval)}`,
+      `Included KM: ${fmtKm(results.includedKm)}`,
+      `Extra KM: ${fmtKm(results.extraKm)}`,
+      `Fuel Expense: ${formatINR(results.fuelCost)}`,
+      `Driver Allowance: ${formatINR(results.driverDailyAllowanceCost)}`,
+      `Driver Night Charges: ${formatINR(results.driverNightChargeCost)}`,
+      `Maintenance: ${formatINR(results.maintenanceCost)}`,
+      `Total Operating Expenses: ${formatINR(results.totalOperatingExpenses)}`,
+      `Break-even Price: ${formatINR(results.breakEvenPrice)}`,
+      `Minimum Target Price: ${formatINR(results.minimumTargetPrice)}`,
+      `Suggested Opening Quotation: ${formatINR(results.suggestedOpeningQuote)}`,
+      `Actual Profit: ${formatINR(results.actualProfit)}`,
+      `Profit Per Day: ${formatINR(results.profitPerDay)}`,
+      `Target Profit: ${formatINR(results.minimumTargetProfit)}`,
+      `Difference From Target: ${formatINR(results.profitDifferenceFromTarget)}`,
+      `Recommendation: ${results.dealRecommendation}`,
+      `URL: ${shareUrl}`,
+    ];
     return lines.join('\n');
-  }, [inputs, results]);
+  }, [inputs, results, offerForEval, shareUrl]);
 
-  const downloadCsv = useCallback(() => {
-    const csv = buildCsvRows();
-    // UTF-8 BOM so Excel opens special characters (₹, /, etc.) correctly.
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `samriddhi-profit-calculator-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, [buildCsvRows]);
+  const handleCopySummary = useCallback(() => {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(buildSummary()).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+  }, [buildSummary]);
 
   const downloadPdf = useCallback(() => {
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
     const margin = 36;
-    const usableWidth = pageWidth - margin * 2;
-    const PRIMARY: [number, number, number] = [11, 57, 72];
-
-    const sectionTitle = (label: string, y: number) => {
-      doc.setTextColor(...PRIMARY);
-      doc.setFontSize(11.5);
-      doc.setFont('helvetica', 'bold');
-      doc.text(label, margin, y);
-      return y + 10;
-    };
-
-    // ---- Header band ----
-    doc.setFillColor(...PRIMARY);
-    doc.rect(0, 0, pageWidth, 78, 'F');
+    const pageWidth = doc.internal.pageSize.getWidth();
+    doc.setFillColor(11, 57, 72);
+    doc.rect(0, 0, pageWidth, 56, 'F');
     doc.setTextColor(255, 255, 255);
-    doc.setFontSize(16);
+    doc.setFontSize(14);
     doc.setFont('helvetica', 'bold');
-    doc.text('Samriddhi Travels', margin, 32);
-    doc.setFontSize(8.5);
-    doc.setFont('helvetica', 'normal');
-    doc.text(
-      'samriddhitravels.in · 7-Seater Car Trip Cost & Agent Commission Calculator',
-      margin,
-      48
-    );
-    doc.text(`Generated: ${new Date().toLocaleString('en-IN')}`, pageWidth - margin, 48, {
-      align: 'right',
-    });
-
-    // ---- Title ----
-    doc.setTextColor(...PRIMARY);
-    doc.setFontSize(13.5);
-    doc.setFont('helvetica', 'bold');
-    doc.text('7-Seater Profit Calculator — Estimate', margin, 96);
-    doc.setFontSize(8.5);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(100, 100, 100);
-    doc.text(
-      'Illustrative estimate based on figures you provided. Not an official Samriddhi Travels quotation.',
-      margin,
-      108,
-      { maxWidth: usableWidth }
-    );
-
-    let y = 122;
-
-    // ---- Trip Inputs section (all fields) ----
-    y = sectionTitle('TRIP INPUTS (AS CONFIGURED)', y);
-    const inputRows: string[][] = [];
-    let currentGroup: FieldDef['group'] | null = null;
-    for (const field of FIELD_DEFS) {
-      if (field.group !== currentGroup) {
-        currentGroup = field.group;
-        inputRows.push([`--- ${GROUP_LABELS[field.group]} ---`, '', '']);
-      }
-      inputRows.push([field.label, String(inputs[field.key]), field.suffix]);
-    }
-
-    autoTable(doc, {
-      startY: y,
-      head: [['Field', 'Value', 'Unit']],
-      body: inputRows,
-      theme: 'striped',
-      headStyles: { fillColor: [...PRIMARY], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      styles: { fontSize: 8.5, cellPadding: 5, textColor: [45, 55, 70] },
-      columnStyles: { 1: { halign: 'right' }, 0: { cellWidth: 170 } },
-    });
-
-    y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 200;
-    y += 12;
-
-    // ---- Calculation Summary section ----
-    y = sectionTitle('CALCULATION SUMMARY', y);
-    const netRevenue = inputs.bookingAmount - inputs.taxAmount;
-    const summaryRows: [string, string][] = [
-      ['Total Booking Revenue', formatINR(inputs.bookingAmount)],
-      ['Less: Tax (GST)', formatINR(inputs.taxAmount)],
-      ['Net Booking Revenue', formatINR(netRevenue)],
-      ['Total Fuel Cost', formatINR(results.fuelCost)],
+    doc.text('Samriddhi Travels - Deal Profitability Calculator', margin, 32);
+    doc.setTextColor(20, 20, 20);
+    const rows = [
+      ['Booking Days', String(inputs.bookingDays)],
+      ['Total Distance (KM)', fmtKm(inputs.actualKm)],
+      ['Included KM', fmtKm(results.includedKm)],
+      ['Extra KM', fmtKm(results.extraKm)],
+      ['Driver Nights', String(inputs.numberOfDriverNights)],
+      ['Customer Offered Amount', formatINR(offerForEval)],
+      ['Fuel Expense', formatINR(results.fuelCost)],
+      ['Driver Allowance', formatINR(results.driverDailyAllowanceCost)],
+      ['Driver Night Charges', formatINR(results.driverNightChargeCost)],
+      ['Maintenance', formatINR(results.maintenanceCost)],
       ['Total Operating Expenses', formatINR(results.totalOperatingExpenses)],
-      ['Operating Profit / (Loss)', formatINR(results.operatingProfit)],
-      ['Agent Commission', formatINR(results.agentCommission)],
-      ['Final Retained Profit', formatINR(results.retainedProfit)],
-      ['Profit Margin (%)', `${clampDecimals(results.profitMarginPercent)}%`],
+      ['Break-even Price', formatINR(results.breakEvenPrice)],
+      ['Minimum Target Price', formatINR(results.minimumTargetPrice)],
+      ['Suggested Opening Quotation', formatINR(results.suggestedOpeningQuote)],
+      ['Actual Profit', formatINR(results.actualProfit)],
+      ['Profit Per Day', formatINR(results.profitPerDay)],
+      ['Target Profit', formatINR(results.minimumTargetProfit)],
+      ['Difference From Target', formatINR(results.profitDifferenceFromTarget)],
+      ['Recommendation', results.dealRecommendation],
     ];
-
-    autoTable(doc, {
-      startY: y,
-      head: [['Calculation', 'Amount (INR)']],
-      body: summaryRows.map(([a, b]) => [a, b.replace('₹', 'Rs. ')]),
-      theme: 'striped',
-      headStyles: { fillColor: [...PRIMARY], textColor: 255, fontSize: 9, fontStyle: 'bold' },
-      styles: { fontSize: 9, cellPadding: 6 },
-      columnStyles: { 1: { halign: 'right' } },
-    });
-
-    y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 200;
-    y += 12;
-
-    // ---- Loss warning ----
-    if (results.isLoss) {
-      doc.setFillColor(254, 242, 242);
-      doc.setDrawColor(248, 113, 113);
-      doc.roundedRect(margin, y, usableWidth, 22, 3, 3, 'FS');
-      doc.setTextColor(153, 27, 27);
-      doc.setFontSize(8.5);
-      doc.setFont('helvetica', 'bold');
-      doc.text('LOSS WARNING', margin + 8, y + 12);
-      doc.setFont('helvetica', 'normal');
-      doc.text(
-        'Operating profit is negative — total operating expenses exceed net booking revenue. Agent commission is ₹0 on a loss.',
-        margin + 8,
-        y + 24
-      );
-      y += 36;
-    }
-
-    // ---- Expense Breakdown section ----
-    y = sectionTitle('EXPENSE BREAKDOWN', y);
-
-    const expenseRows: [string, string, string][] = [
-      ['Fuel Cost', formatINR(results.fuelCost), `(Distance ${formatKm(inputs.distanceKm)} KM ÷ Mileage ${formatKm(inputs.mileageKmPerL)} KM/L) × ₹${clampDecimals(inputs.fuelPricePerLitre)}/L`],
-      ['Driver Allowance', formatINR(inputs.driverAllowance), 'Flat expense'],
-      ['Toll Charges', formatINR(inputs.tollCharges), 'Flat expense'],
-      ['Parking Charges', formatINR(inputs.parkingCharges), 'Flat expense'],
-      ['Maintenance Reserve', formatINR(results.maintenanceReserve), `${formatKm(inputs.distanceKm)} KM × ₹${clampDecimals(inputs.maintenanceReservePerKm)}/KM`],
-      ['Tyre Reserve', formatINR(results.tyreReserve), `${formatKm(inputs.distanceKm)} KM × ₹${clampDecimals(inputs.tyreReservePerKm)}/KM`],
-      ['Insurance / Permit Reserve', formatINR(results.insuranceReserve), `${formatKm(inputs.distanceKm)} KM × ₹${clampDecimals(inputs.insurancePermitReservePerKm)}/KM`],
-      ['Depreciation Reserve', formatINR(results.depreciationReserve), `${formatKm(inputs.distanceKm)} KM × ₹${clampDecimals(inputs.depreciationReservePerKm)}/KM`],
-      ['Cleaning Expenses', formatINR(inputs.cleaningExpenses), 'Flat expense'],
-      ['Other Expenses', formatINR(inputs.otherExpenses), 'Flat expense'],
-      ['Overhead Allocation', formatINR(inputs.overheadAllocation), 'Flat expense'],
-    ];
-
-    autoTable(doc, {
-      startY: y,
-      head: [['Expense', 'Amount (INR)', 'Basis / Calculation']],
-      body: expenseRows.map(([a, b, c]) => [a, b.replace('₹', 'Rs. '), c]),
-      theme: 'striped',
-      headStyles: { fillColor: [...PRIMARY], textColor: 255, fontSize: 8.5, fontStyle: 'bold' },
-      styles: { fontSize: 8, cellPadding: 5 },
-      columnStyles: { 1: { halign: 'right' }, 0: { cellWidth: 140 } },
-    });
-
-    const endY =
-      (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || y + 200;
-
-    // ---- Footer / disclaimer ----
-    const footerY = Math.min(endY + 20, pageHeight - 52);
-    doc.setDrawColor(203, 213, 225);
-    doc.line(margin, footerY - 6, pageWidth - margin, footerY - 6);
-    doc.setFontSize(7.5);
-    doc.setFont('helvetica', 'italic');
-    doc.setTextColor(120, 120, 120);
-    const disclaimer =
-      'Disclaimer: This estimate depends entirely on figures you provide. Mileage, fuel price, reserves, ' +
-      'tax, and commission are editable illustrative defaults — they are not official Samriddhi Travels ' +
-      'rates and do not constitute a quotation, invoice, or commission ledger entry. No booking, customer, ' +
-      'vehicle, agent, or financial record is created or modified by this calculator.';
-    const split = doc.splitTextToSize(disclaimer, usableWidth);
-    doc.text(split, margin, footerY + 10);
-
+    autoTable(doc, { startY: 72, head: [['Field', 'Value']], body: rows, theme: 'striped', headStyles: { fillColor: [11, 57, 72] }, styles: { fontSize: 9 } });
     doc.save(`samriddhi-profit-calculator-${new Date().toISOString().slice(0, 10)}.pdf`);
-  }, [inputs, results]);
+  }, [inputs, results, offerForEval]);
 
-  // --- Share ----------------------------------------------------------------
 
-  const shareUrl = useMemo(
-    () => `${window.location.origin}${CALC_PATH}?${inputsToSearchParams(inputs).toString()}`,
-    [inputs],
-  );
 
-  const handleCopyLink = useCallback(() => {
-    if (!navigator.clipboard) return;
-    navigator.clipboard.writeText(shareUrl).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  }, [shareUrl]);
+  const status = results.dealStatus;
+  const statusLabel = status === 'loss_making' ? 'LOSS-MAKING'
+    : status === 'below_target' ? 'BELOW TARGET'
+    : status === 'target_achieved' ? 'TARGET ACHIEVED'
+    : 'ABOVE TARGET';
+  const statusTone = status === 'loss_making' ? 'bad' : status === 'below_target' ? 'warn' : 'good';
+  const statusBadgeCls = status === 'loss_making'
+    ? 'bg-red-50 text-red-700 border-red-200'
+    : status === 'below_target'
+    ? 'bg-amber-50 text-amber-800 border-amber-200'
+    : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
-  const handleShare = useCallback(async () => {
-    const text = 'Samriddhi Travels — 7-Seater Profit Calculator Estimate';
-    try {
-      if (typeof navigator.share === 'function') {
-        await navigator.share({ title: text, text, url: shareUrl });
-      } else {
-        await handleCopyLink();
-      }
-    } catch {
-      // User cancelled or share not supported; ignore.
-    }
-  }, [shareUrl, handleCopyLink]);
+  const profitTone = results.actualProfit < 0 ? 'bad' : (results.actualProfit < results.minimumTargetProfit ? 'warn' : 'good');
+  const hasOffer = offerForEval > 0;
+  const invalidMileage = results.invalidMileage && (inputs.actualKm > 0 || hasOffer);
 
   return (
-    <section className="min-h-screen bg-[var(--st-canvas)] text-slate-900">
-      {/* Header */}
-      <header className="border-b border-amber-900/10 bg-[var(--st-canvas)]/80 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[var(--st-primary)] flex items-center justify-center text-white font-bold text-xs">
-              C
-            </div>
-            <div>
-              <h1 className="font-serif-display text-lg font-bold text-[var(--st-secondary)] tracking-tight">
-                7-Seater Profit Calculator
-              </h1>
-              <p className="text-[11px] text-slate-500 font-medium">
-                Public estimate tool · samriddhitravels.in · No login required
-              </p>
-            </div>
+    <section className="space-y-6">
+      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-5 sm:p-7 text-white border border-slate-700 shadow-xl">
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[11px] font-semibold uppercase tracking-wider"><CalculatorIcon className="w-3.5 h-3.5" /> Vehicle Rental Deal Profitability</div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Profit Calculator</h1>
+            <p className="text-sm text-slate-300 max-w-3xl">Evaluate customer enquiries quickly. Enter booking days, distance, offered amount and driver nights — expenses, target profit and quotation guidance update instantly.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-slate-500" /> Reset
-            </button>
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
-            >
-              Print
-            </button>
-            <button
-              type="button"
-              onClick={downloadPdf}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors"
-            >
-              <Download className="w-3.5 h-3.5" /> PDF
-            </button>
-            <button
-              type="button"
-              onClick={downloadCsv}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors"
-            >
-              <FileText className="w-3.5 h-3.5" /> CSV
-            </button>
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 transition-colors"
-            >
-              <Link className="w-3.5 h-3.5" /> Share Link
-            </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={handleCopyLink} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-600 bg-slate-800/70 hover:bg-slate-700"><Link className="w-3.5 h-3.5" /> {copied ? 'Copied!' : 'Copy Link'}</button>
+            <button type="button" onClick={handleCopySummary} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-600 bg-slate-800/70 hover:bg-slate-700"><Copy className="w-3.5 h-3.5" /> Copy Summary</button>
+            <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-600 bg-slate-800/70 hover:bg-slate-700"><Download className="w-3.5 h-3.5" /> PDF</button>
+            <button type="button" onClick={handleReset} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"><RotateCcw className="w-3.5 h-3.5" /> Reset</button>
           </div>
         </div>
-      </header>
+      </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left: Inputs */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-4 flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5 shrink-0 text-[var(--st-primary)]" />
-                Enter Trip Details
-              </h2>
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2 space-y-6">
+          <SectionCard title="1. Journey Details" subtitle="Only the essentials. All costs and profit update automatically.">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              <NumField label="Booking Days" type="number" step={1} min={0} value={inputs.bookingDays} onChange={(v) => { const days = Math.max(0, v); setInputs((prev) => ({ ...prev, bookingDays: days, driverNightCount: prev.driverNightCount === Math.max(0, Math.ceil(prev.bookingDays) - 1) ? Math.max(0, Math.ceil(days) - 1) : prev.driverNightCount })); }} suffix="days" hint="Number of booking days." />
+              <NumField label="Driver Nights" type="number" step={1} min={0} value={inputs.numberOfDriverNights} onChange={(v) => { const n = Math.max(0, v); setInputs((prev) => ({ ...prev, numberOfDriverNights: n, driverNightCount: n })); }} suffix="nights" hint="Independent of booking days." />
+              <NumField label="Total Distance (KM)" type="number" step={1} min={0} value={inputs.actualKm} onChange={(v) => setNum('actualKm', v)} suffix="KM" hint="Actual/estimated travel distance." />
+              <NumField label="Customer Offered Amount" type="number" step={100} min={0} value={inputs.customerOfferAmount} onChange={(v) => setNum('customerOfferAmount', v)} suffix="₹" hint="Customer's offered/negotiated total." />
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-[11px] font-medium text-slate-600 mb-1">Live journey check</p>
+              <p className="text-xs text-slate-600">Included KM: <span className="font-semibold text-slate-900 tabular-nums">{fmtKm(results.includedKm)}</span> · Extra KM: <span className="font-semibold text-slate-900 tabular-nums">{fmtKm(results.extraKm)}</span> · Unused KM: <span className="font-semibold text-slate-900 tabular-nums">{fmtKm(results.unusedKm)}</span></p>
+              <p className="text-[10px] text-slate-400 mt-1">Extra KM charge is a benchmark only and is not added to the customer offer.</p>
+            </div>
+          </SectionCard>
 
-              <div className="space-y-3">
-                {(
-                  [
-                    { key: 'booking', label: 'Booking & Tax', icon: '🧾', chip: 'bg-sky-50 text-sky-700 border-sky-100', card: 'bg-sky-50/40' },
-                    { key: 'distance-fuel', label: 'Distance & Fuel', icon: '⛽', chip: 'bg-orange-50 text-orange-700 border-orange-100', card: 'bg-orange-50/30' },
-                    { key: 'expenses', label: 'Flat Expenses', icon: '💸', chip: 'bg-rose-50 text-rose-700 border-rose-100', card: 'bg-rose-50/30' },
-                    { key: 'reserves-per-km', label: 'Per-KM Reserves', icon: '🛡️', chip: 'bg-emerald-50 text-emerald-700 border-emerald-100', card: 'bg-emerald-50/30' },
-                    { key: 'financial', label: 'Agent Commission', icon: '🤝', chip: 'bg-indigo-50 text-indigo-700 border-indigo-100', card: 'bg-indigo-50/30' },
-                  ] as const
-                ).map((group) => {
-                  const fields = FIELD_DEFS.filter((f) => f.group === group.key);
-                  if (fields.length === 0) return null;
-                  return (
-                    <div key={group.key} className={`rounded-xl border border-slate-100 ${group.card} p-3`}>
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${group.chip}`}>
-                          <span aria-hidden="true">{group.icon}</span>
-                          {group.label}
-                        </span>
-                        <span className="text-[10px] text-slate-400">{fields.length} field{fields.length === 1 ? '' : 's'}</span>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                        {fields.map((field) => {
-                          const isInvalidMileage =
-                            results.invalidMileage && field.key === 'mileageKmPerL';
-                          return (
-                            <div key={field.key} className="space-y-1.5">
-                              <label className="flex items-center justify-between text-[10px] sm:text-xs font-medium text-slate-600">
-                                <span className="truncate pr-1">{field.label}</span>
-                                <span className="text-[var(--st-primary)] font-semibold shrink-0">{field.suffix}</span>
-                              </label>
-                              <div className="relative w-full">
-                                <input
-                                  type="text"
-                                  value={fieldValue(field.key)}
-                                  onChange={(e) => handleInputChange(field.key, e.target.value)}
-                                  placeholder={field.placeholder}
-                                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 focus:ring-2 focus:ring-[var(--st-primary)]/40 focus:border-[var(--st-primary)] bg-white text-slate-900 transition-all outline-none"
-                                  spellCheck={false}
-                                  autoComplete="off"
-                                  inputMode="decimal"
-                                />
-                                {isInvalidMileage && (
-                                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-red-500 font-medium">
-                                    Invalid
-                                  </span>
-                                )}
-                              </div>
-                              {field.hint && (
-                                <p className="text-[9px] sm:text-[10px] text-slate-400 leading-tight">{field.hint}</p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
+          <SectionCard title="2. Expense Details" subtitle="Auto-calculated from business settings. No manual cost entry needed for normal use.">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <p className="text-xs font-semibold text-slate-700">Estimated Operating Expenses</p>
+                <p className="text-xs text-slate-500">Total: <span className="font-semibold text-slate-900 tabular-nums">{formatINR(results.totalOperatingExpenses)}</span></p>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {[
+                  { label: 'Fuel expense', value: results.fuelCost, note: inputs.useManualFuelCost ? 'Manual override (advanced)' : `(${fmtKm(inputs.actualKm)} ÷ ${fmtKm(inputs.mileageKmPerL)} × ${formatINR(inputs.fuelPricePerLitre)}/L)` },
+                  { label: 'Driver allowance', value: results.driverDailyAllowanceCost, note: `${inputs.bookingDays} day(s) × ${formatINR(inputs.driverDailyAllowance)}` },
+                  { label: 'Driver night charges', value: results.driverNightChargeCost, note: `${inputs.numberOfDriverNights} night(s) × ${formatINR(inputs.driverNightCharge)}` },
+                  { label: 'Maintenance', value: results.maintenanceCost, note: `${fmtKm(inputs.actualKm)} KM × ${formatINR(inputs.maintenanceReservePerKm)}/KM` },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-lg border border-slate-200 bg-white p-3">
+                    <p className="text-[10px] text-slate-500">{item.label}</p>
+                    <p className="text-sm font-bold tabular-nums text-slate-900">{formatINR(item.value)}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">{item.note}</p>
+                  </div>
+                ))}
+              </div>
+              {invalidMileage && (
+                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  <span className="font-semibold">Mileage assumption missing/invalid.</span> Fuel cost is treated as ₹0 until a valid mileage is set in admin business settings.
+                </div>
+              )}
+              {(results.totalTripExpense + results.totalMaintenanceOwnershipExpense - results.maintenanceReserve + results.totalOtherExpense + results.driverOtherCost) > 0 && (
+                <p className="mt-3 text-[11px] text-slate-500">Includes additional advanced expenses configured for this calculation (tolls/permits/other reserves/misc.).</p>
+              )}
+            </div>
+
+            <details className="group rounded-xl border border-slate-200 bg-slate-50/40">
+              <summary className="cursor-pointer list-none px-4 py-3 flex items-center justify-between gap-3">
+                <div><p className="text-sm font-semibold text-slate-800">Advanced expense adjustments (optional)</p><p className="text-[11px] text-slate-500">Manual overrides / extra expenses. Use only when needed.</p></div>
+                <span className="text-xs text-slate-500 group-open:hidden">Show</span><span className="text-xs text-slate-500 hidden group-open:inline">Hide</span>
+              </summary>
+              <div className="px-4 pb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <NumField label="Manual Fuel Cost Override" type="number" step={100} value={inputs.manualFuelCost} onChange={(v) => setNum('manualFuelCost', v)} suffix="₹" hint="Used only when manual fuel override is enabled." />
+                <label className="flex items-center gap-2 text-sm text-slate-700 self-end pb-2"><input type="checkbox" checked={inputs.useManualFuelCost} onChange={(e) => setInputs((prev) => ({ ...prev, useManualFuelCost: e.target.checked }))} className="rounded border-slate-300" />Use manual fuel cost</label>
+                <NumField label="Toll Charges" value={inputs.tollCharges} onChange={(v) => setNum('tollCharges', v)} suffix="₹" />
+                <NumField label="Parking Charges" value={inputs.parkingCharges} onChange={(v) => setNum('parkingCharges', v)} suffix="₹" />
+                <NumField label="State Permits" value={inputs.statePermits} onChange={(v) => setNum('statePermits', v)} suffix="₹" />
+                <NumField label="Other Misc. Expenses" value={inputs.otherExpenses} onChange={(v) => setNum('otherExpenses', v)} suffix="₹" />
+                <NumField label="Driver Food (extra)" value={inputs.driverFoodExpenses} onChange={(v) => setNum('driverFoodExpenses', v)} suffix="₹" />
+                <NumField label="Driver Accommodation (extra)" value={inputs.driverAccommodation} onChange={(v) => setNum('driverAccommodation', v)} suffix="₹" />
+              </div>
+              <p className="px-4 pb-4 text-[11px] text-slate-500">Advanced extras are added to total operating expenses. Core business assumptions are managed in admin settings below.</p>
+            </details>
+
+            <details className="group rounded-xl border border-amber-200 bg-amber-50/30">
+              <summary className="cursor-pointer list-none px-4 py-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-800">Business Cost Settings</p>
+                  <p className="text-[11px] text-slate-500">Internal assumptions used for automatic calculations.</p>
+                </div>
+                <span className="text-xs text-slate-500 group-open:hidden">Show</span><span className="text-xs text-slate-500 hidden group-open:inline">Hide</span>
+              </summary>
+              <div className="px-4 pb-4 space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                  <NumField label="Daily included KM" type="number" step={1} value={inputs.includedKmPerDay} onChange={(v) => setNum('includedKmPerDay', v)} suffix="KM/day" />
+                  <NumField label="Extra KM rate" type="number" step={1} value={inputs.extraKmRate} onChange={(v) => setNum('extraKmRate', v)} suffix="₹/KM" hint="Benchmark charge; not auto-added to offer." />
+                  <NumField label="Driver allowance / day" type="number" step={50} value={inputs.driverDailyAllowance} onChange={(v) => setNum('driverDailyAllowance', v)} suffix="₹/day" />
+                  <NumField label="Driver night charge" type="number" step={50} value={inputs.driverNightCharge} onChange={(v) => setNum('driverNightCharge', v)} suffix="₹/night" />
+                  <NumField label="Mileage" type="number" step={0.5} value={inputs.mileageKmPerL} onChange={(v) => setNum('mileageKmPerL', v)} suffix="KM/L" />
+                  <NumField label="Fuel price / litre" type="number" step={1} value={inputs.fuelPricePerLitre} onChange={(v) => setNum('fuelPricePerLitre', v)} suffix="₹/L" hint="Configurable assumption (not a verified company rate)." />
+                  <NumField label="Maintenance reserve" type="number" step={0.5} value={inputs.maintenanceReservePerKm} onChange={(v) => setNum('maintenanceReservePerKm', v)} suffix="₹/KM" />
+                  <NumField label="Minimum target profit / day" type="number" step={100} value={inputs.minimumTargetProfitPerDay} onChange={(v) => setNum('minimumTargetProfitPerDay', v)} suffix="₹/day" />
+                  <NumField label="Negotiation buffer" type="number" step={1} value={inputs.negotiationBufferPercent} onChange={(v) => setNum('negotiationBufferPercent', v)} suffix="%" hint="Added over minimum target price for suggested opening quote." />
+                  <NumField label="GST percentage" type="number" step={1} value={inputs.gstPercent} onChange={(v) => { const pct = Math.max(0, v); setInputs((prev) => ({ ...prev, gstPercent: pct, gstMode: pct > 0 ? (prev.gstMode === 'none' ? 'inclusive' : prev.gstMode) : 'none' })); }} suffix="%" hint="Applied on deal pricing (auto-calculated)." />
+                  <label className="block">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[11px] sm:text-xs font-medium text-slate-600">GST mode</span>
                     </div>
-                  );
-                })}
-              </div>
-
-              <div className="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-slate-500">All inputs editable · illustrative defaults</span>
-                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium border border-emerald-100">
-                  Live calculation
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Results dashboard */}
-          <div className="lg:col-span-7 space-y-6">
-            {/* Summary cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-2">
-              {[
-                {
-                  label: 'Total Booking Revenue',
-                  value: formatINR(inputs.bookingAmount),
-                  icon: '₹',
-                  bg: 'bg-sky-50',
-                  border: 'border-sky-100',
-                  iconBg: 'bg-sky-100 text-sky-700',
-                  valueColor: 'text-sky-900',
-                },
-                {
-                  label: 'Total Fuel Cost',
-                  value: formatINR(results.fuelCost),
-                  icon: '⛽',
-                  bg: 'bg-orange-50',
-                  border: 'border-orange-100',
-                  iconBg: 'bg-orange-100 text-orange-700',
-                  valueColor: 'text-orange-900',
-                },
-                {
-                  label: 'Total Operating Expenses',
-                  value: formatINR(results.totalOperatingExpenses),
-                  icon: '💸',
-                  bg: 'bg-rose-50',
-                  border: 'border-rose-100',
-                  iconBg: 'bg-rose-100 text-rose-700',
-                  valueColor: 'text-rose-900',
-                },
-                {
-                  label: 'Operating Profit',
-                  value: formatINR(results.operatingProfit),
-                  icon: '📊',
-                  bg: results.isLoss ? 'bg-red-50' : 'bg-emerald-50',
-                  border: results.isLoss ? 'border-red-100' : 'border-emerald-100',
-                  iconBg: results.isLoss ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700',
-                  valueColor: results.isLoss ? 'text-red-700' : 'text-emerald-700',
-                },
-                {
-                  label: 'Agent Commission',
-                  value: formatINR(results.agentCommission),
-                  icon: '🤝',
-                  bg: 'bg-indigo-50',
-                  border: 'border-indigo-100',
-                  iconBg: 'bg-indigo-100 text-indigo-700',
-                  valueColor: 'text-indigo-900',
-                },
-                {
-                  label: 'Final Retained Profit',
-                  value: formatINR(results.retainedProfit),
-                  icon: '💰',
-                  bg: 'bg-amber-50',
-                  border: 'border-amber-100',
-                  iconBg: 'bg-amber-100 text-amber-700',
-                  valueColor: 'text-amber-900',
-                },
-              ].map((card) => (
-                <div
-                  key={card.label}
-                  className={`rounded-xl border ${card.border} ${card.bg} p-3 sm:p-4 shadow-sm hover:shadow-md transition-shadow`}
-                >
-                  <div className="flex items-start justify-between gap-2 mb-2">
-                    <p className="text-[10px] sm:text-xs font-semibold text-slate-600 leading-snug">{card.label}</p>
-                    <span className={`inline-flex items-center justify-center w-7 h-7 rounded-lg text-sm shrink-0 ${card.iconBg}`}>
-                      {card.icon}
-                    </span>
-                  </div>
-                  <p className={`text-base sm:text-lg font-bold tabular-nums leading-tight ${card.valueColor}`}>
-                    {card.value}
-                  </p>
+                    <select value={inputs.gstMode} onChange={(e) => { const mode = e.target.value as 'none' | 'exclusive' | 'inclusive'; setInputs((prev) => ({ ...prev, gstMode: mode, gstPercent: mode === 'none' ? 0 : prev.gstPercent })); }} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 outline-none">
+                      <option value="none">No GST</option>
+                      <option value="exclusive">GST Exclusive</option>
+                      <option value="inclusive">GST Inclusive</option>
+                    </select>
+                    <span className="block mt-1 text-[10px] text-slate-400 leading-tight">Exclusive: GST added on top. Inclusive: GST inside offer.</span>
+                  </label>
                 </div>
-              ))}
-              <div className="rounded-xl border border-violet-100 bg-violet-50 p-3 sm:p-4 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <p className="text-[10px] sm:text-xs font-semibold text-slate-600 leading-snug">Profit Margin (%)</p>
-                  <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-sm shrink-0 bg-violet-100 text-violet-700">
-                    %
-                  </span>
-                </div>
-                <p className="text-base sm:text-lg font-bold tabular-nums leading-tight text-violet-900">
-                  {clampDecimals(results.profitMarginPercent)}
-                </p>
+                <p className="text-[11px] text-slate-500">Fuel price and other assumptions are configurable. Changes are saved on this device for convenience.</p>
               </div>
-            </div>
-
-            {/* Loss warning */}
-            {results.isLoss && (
-              <div className="rounded-xl border border-red-100 bg-red-50 p-3 sm:p-4">
-                <div className="flex items-start gap-2 sm:gap-3">
-                  <AlertTriangle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-xs sm:text-sm font-semibold text-red-800">Loss Warning</p>
-                    <p className="text-[10px] sm:text-xs text-red-700 leading-relaxed mt-0.5">
-                      Operating profit is negative — total operating expenses exceed net booking revenue.
-                      Agent commission is ₹0 on a loss.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Profit margin mini-note */}
-            {!results.isLoss && results.netBookingRevenue > 0 && (
-              <div className="rounded-xl border border-green-100 bg-green-50 p-3 sm:p-4">
-                <div className="flex items-start gap-2 sm:gap-3">
-                  <div className="w-4 h-4 rounded-full bg-green-100 text-green-600 flex items-center justify-center shrink-0 mt-0.5">
-                    <span className="text-[10px]">✓</span>
-                  </div>
-                  <div>
-                    <p className="text-xs sm:text-sm font-semibold text-green-800">Profitable Trip</p>
-                    <p className="text-[10px] sm:text-xs text-green-700 leading-relaxed mt-0.5">
-                      Retained profit after agent commission is positive on this estimate.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Expense breakdown table */}
-            <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-              <div className="border-b border-slate-100 px-4 sm:px-6 py-3 flex items-center justify-between bg-gradient-to-r from-amber-50/70 to-white">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-100 text-amber-700">
-                    <Clipboard className="w-3.5 h-3.5 shrink-0" />
-                  </span>
-                  Expense Breakdown
-                </h3>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-100 text-[10px] font-semibold">
-                  Total: {formatINR(results.totalOperatingExpenses)}
-                </span>
-              </div>
-              <div className="overflow-hidden">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50/80">
-                    <tr>
-                      <th className="px-4 py-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Expense</th>
-                      <th className="px-4 py-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider text-right">Amount</th>
-                      <th className="px-4 py-3 text-[10px] font-semibold text-slate-500 uppercase tracking-wider text-right">Basis</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {[
-                      {
-                        label: 'Fuel Cost',
-                        value: results.fuelCost,
-                        basis: `(${formatKm(inputs.distanceKm)} KM ÷ ${formatKm(inputs.mileageKmPerL)} KM/L) × ₹${clampDecimals(inputs.fuelPricePerLitre)}/L`,
-                        invalid: results.invalidMileage,
-                      },
-                      { label: 'Driver Allowance', value: inputs.driverAllowance, basis: 'Flat expense' },
-                      { label: 'Toll Charges', value: inputs.tollCharges, basis: 'Flat expense' },
-                      { label: 'Parking Charges', value: inputs.parkingCharges, basis: 'Flat expense' },
-                      {
-                        label: 'Maintenance Reserve',
-                        value: results.maintenanceReserve,
-                        basis: `${formatKm(inputs.distanceKm)} KM × ₹${clampDecimals(inputs.maintenanceReservePerKm)}/KM`,
-                      },
-                      {
-                        label: 'Tyre Reserve',
-                        value: results.tyreReserve,
-                        basis: `${formatKm(inputs.distanceKm)} KM × ₹${clampDecimals(inputs.tyreReservePerKm)}/KM`,
-                      },
-                      {
-                        label: 'Insurance / Permit Reserve',
-                        value: results.insuranceReserve,
-                        basis: `${formatKm(inputs.distanceKm)} KM × ₹${clampDecimals(inputs.insurancePermitReservePerKm)}/KM`,
-                      },
-                      {
-                        label: 'Depreciation Reserve',
-                        value: results.depreciationReserve,
-                        basis: `${formatKm(inputs.distanceKm)} KM × ₹${clampDecimals(inputs.depreciationReservePerKm)}/KM`,
-                      },
-                      { label: 'Cleaning Expenses', value: inputs.cleaningExpenses, basis: 'Flat expense' },
-                      { label: 'Other Expenses', value: inputs.otherExpenses, basis: 'Flat expense' },
-                      { label: 'Overhead Allocation', value: inputs.overheadAllocation, basis: 'Flat expense' },
-                    ].map((row) => (
-                      <tr key={row.label} className="hover:bg-amber-50/40 transition-colors">
-                        <td className={`px-4 py-3 text-sm font-medium ${row.invalid ? 'text-red-600' : 'text-slate-700'}`}>
-                          <span className="inline-flex items-center gap-2">
-                            <span className={`w-1.5 h-1.5 rounded-full ${row.invalid ? 'bg-red-400' : 'bg-amber-400'}`} aria-hidden="true" />
-                            {row.label}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-sm tabular-nums text-right font-semibold text-slate-900">
-                          {formatINR(row.value)}
-                        </td>
-                        <td className="px-4 py-3 text-[10px] text-right text-slate-400">
-                          {row.basis}
-                        </td>
-                      </tr>
-                    ))}
-                    <tr className="bg-[var(--st-sand)]/50 font-bold">
-                      <td className="px-4 py-3 text-sm text-slate-700">Total Operating Expenses</td>
-                      <td className="px-4 py-3 text-sm tabular-nums text-right text-[var(--st-secondary)]">
-                        {formatINR(results.totalOperatingExpenses)}
-                      </td>
-                      <td className="px-4 py-3 text-[10px] text-right text-slate-400">Sum of above</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Share / copy note */}
-            <div className="rounded-xl border border-amber-100 bg-amber-50 p-3 sm:p-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-[10px] sm:text-xs text-amber-700 leading-relaxed">
-                  Share this exact calculation by copying the link — the URL stores all your figures so anyone
-                  can open the same estimate. No account needed.
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] sm:text-xs text-amber-700 font-medium">
-                    {copied ? 'Link copied!' : 'Copy link'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyLink}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-[var(--st-primary)] text-[var(--st-primary)] hover:bg-[var(--st-primary)] hover:text-white transition-colors"
-                  >
-                    <Link className="w-3 h-3 shrink-0" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleShare}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
-                    disabled={typeof navigator.share !== 'function' && copied}
-                  >
-                    <Share2 className="w-3 h-3 shrink-0" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+            </details>
+          </SectionCard>
         </div>
 
-        {/* Disclaimer banner */}
-        <div className="mt-6 rounded-xl border border-amber-100/60 bg-amber-50 p-4 text-xs sm:text-sm text-amber-800/90 leading-relaxed">
-          <span className="flex items-center gap-1.5 text-amber-600 font-semibold">
-            <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-            Disclaimer
-          </span>
-          <span className="ml-2">
-            This is a public estimation tool. All figures are editable illustrative defaults you provide —
-            they are not official Samriddhi Travels rates, commission settings, or vehicle cost profiles.
-            This estimate does not create or modify any booking, customer record, vehicle, agent commission
-            ledger, or financial transaction, and it does not constitute an official Samriddhi Travels
-            quotation.
-          </span>
+        <div className="space-y-6">
+          <SectionCard title="Deal & Profit Summary" subtitle="Live evaluation based on the customer's offer.">
+            <div className={`rounded-xl border p-4 ${statusBadgeCls}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Deal status</p>
+                  <p className="text-lg font-bold mt-0.5">{statusLabel}</p>
+                  <p className="text-xs mt-1 opacity-90">Recommendation: <span className="font-bold">{results.dealRecommendation}</span></p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] opacity-80">Actual profit / day</p>
+                  <p className="text-xl font-bold tabular-nums">{formatINR(results.profitPerDay)}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Stat label="Customer Offered Amount" value={formatINR(offerForEval)} tone={hasOffer ? 'neutral' : 'warn'} sub={hasOffer ? 'Actual negotiated revenue' : 'Enter customer offer'} />
+              <Stat label="Total Operating Expenses" value={formatINR(results.totalOperatingExpenses)} tone="neutral" />
+              <Stat label="Actual Operating Profit" value={formatINR(results.actualProfit)} tone={hasOffer ? profitTone : 'neutral'} sub={hasOffer ? `Difference from target: ${formatINR(results.profitDifferenceFromTarget)}` : 'Awaiting offer'} />
+              <Stat label="Target Profit" value={formatINR(results.minimumTargetProfit)} tone="neutral" sub={`${formatINR(results.targetProfitPerDay)}/day × ${inputs.bookingDays} day(s)`} />
+              <Stat label="Break-even Price" value={formatINR(results.breakEvenPrice)} tone="neutral" sub="Covers expenses only" />
+              <Stat label="Minimum Target Price" value={formatINR(results.minimumTargetPrice)} tone="neutral" sub="Expenses + target profit" />
+              <Stat label="Suggested Opening Quote" value={formatINR(results.suggestedOpeningQuote)} tone="good" sub={`Min target + ${fmtKm(inputs.negotiationBufferPercent)}% buffer`} />
+              <Stat label="Extra KM Charge (Benchmark)" value={formatINR(results.extraKmChargeBenchmark)} tone="neutral" sub={`${fmtKm(results.extraKm)} extra KM × ${formatINR(inputs.extraKmRate)}`} />
+            </div>
+
+            <details className="group rounded-xl border border-slate-200 bg-slate-50/40">
+              <summary className="cursor-pointer list-none px-4 py-3 flex items-center justify-between gap-3">
+                <div><p className="text-sm font-semibold text-slate-800">Journey &amp; cost breakdown</p><p className="text-[11px] text-slate-500">Included/extra KM and expense components.</p></div>
+                <span className="text-xs text-slate-500 group-open:hidden">Show</span><span className="text-xs text-slate-500 hidden group-open:inline">Hide</span>
+              </summary>
+              <div className="px-4 pb-4 text-xs text-slate-700 space-y-1.5">
+                <div className="flex justify-between"><span>Booking days</span><span className="font-semibold tabular-nums">{inputs.bookingDays}</span></div>
+                <div className="flex justify-between"><span>Actual KM</span><span className="font-semibold tabular-nums">{fmtKm(inputs.actualKm)}</span></div>
+                <div className="flex justify-between"><span>Included KM ({fmtKm(inputs.includedKmPerDay)}/day)</span><span className="font-semibold tabular-nums">{fmtKm(results.includedKm)}</span></div>
+                <div className="flex justify-between"><span>Extra KM</span><span className="font-semibold tabular-nums">{fmtKm(results.extraKm)}</span></div>
+                <div className="flex justify-between"><span>Unused KM</span><span className="font-semibold tabular-nums">{fmtKm(results.unusedKm)}</span></div>
+                <div className="flex justify-between"><span>Driver nights</span><span className="font-semibold tabular-nums">{inputs.numberOfDriverNights}</span></div>
+                <div className="border-t border-slate-200 my-2" />
+                <div className="flex justify-between"><span>Fuel expense</span><span className="font-semibold tabular-nums">{formatINR(results.fuelCost)}</span></div>
+                <div className="flex justify-between"><span>Driver allowance</span><span className="font-semibold tabular-nums">{formatINR(results.driverDailyAllowanceCost)}</span></div>
+                <div className="flex justify-between"><span>Driver night charges</span><span className="font-semibold tabular-nums">{formatINR(results.driverNightChargeCost)}</span></div>
+                <div className="flex justify-between"><span>Maintenance</span><span className="font-semibold tabular-nums">{formatINR(results.maintenanceCost)}</span></div>
+                <div className="flex justify-between font-semibold text-slate-900 border-t border-slate-200 pt-1.5"><span>Total operating expenses</span><span className="tabular-nums">{formatINR(results.totalOperatingExpenses)}</span></div>
+                {inputs.gstPercent > 0 && inputs.gstMode !== 'none' && (
+                  <>
+                    <div className="border-t border-slate-200 my-2" />
+                    <div className="flex justify-between"><span>GST ({fmtKm(inputs.gstPercent)}%, {inputs.gstMode})</span><span className="font-semibold tabular-nums">{formatINR(results.gstAmount)}</span></div>
+                    <div className="flex justify-between"><span>Net revenue (ex-GST)</span><span className="font-semibold tabular-nums">{formatINR(results.netBookingRevenue)}</span></div>
+                    <div className="flex justify-between"><span>Total customer payable</span><span className="font-semibold tabular-nums">{formatINR(results.totalCustomerPayable)}</span></div>
+                  </>
+                )}
+              </div>
+            </details>
+
+            {status === 'loss_making' && hasOffer && (
+              <div className="rounded-xl border border-red-100 bg-red-50 p-3 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                <p className="text-xs text-red-700"><span className="font-semibold">Loss warning:</span> The customer offer is below break-even. This deal will not cover operating expenses.</p>
+              </div>
+            )}
+            {status === 'below_target' && hasOffer && (
+              <div className="rounded-xl border border-amber-100 bg-amber-50 p-3 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-800"><span className="font-semibold">Below target:</span> The offer covers expenses but does not achieve the target profit of {formatINR(results.targetProfitPerDay)}/day.</p>
+              </div>
+            )}
+          </SectionCard>
+
+          <SectionCard title="Negotiation Assistant" subtitle="Test a counteroffer without changing the customer's original offer.">
+            <div className="space-y-3">
+              <NumField label="Proposed counteroffer" type="number" step={100} min={0} value={counterOffer} onChange={(v) => setCounterOffer(Math.max(0, v))} suffix="₹" hint="Original customer offer remains unchanged above." />
+              <div className="grid grid-cols-2 gap-3">
+                <Stat label="Expected profit" value={formatINR(counterEval.profit)} tone={counterEval.offer <= 0 ? 'neutral' : (counterEval.profit < 0 ? 'bad' : (counterEval.profit < results.minimumTargetProfit ? 'warn' : 'good'))} />
+                <Stat label="Profit / day" value={formatINR(counterEval.perDay)} tone={counterEval.offer <= 0 ? 'neutral' : (counterEval.perDay < results.targetProfitPerDay ? 'warn' : 'good')} />
+                <Stat label="Difference from target" value={formatINR(counterEval.diff)} tone={counterEval.offer <= 0 ? 'neutral' : (counterEval.diff < 0 ? 'warn' : 'good')} />
+                <Stat label="Target achieved?" value={counterEval.offer <= 0 ? '—' : (counterEval.achieves ? 'YES' : 'NO')} tone={counterEval.offer <= 0 ? 'neutral' : (counterEval.achieves ? 'good' : 'warn')} sub={counterEval.offer > 0 ? counterEval.status : undefined} />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => setCounterOffer(Math.ceil(results.breakEvenPrice))} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50">Use break-even ({formatINR(results.breakEvenPrice)})</button>
+                <button type="button" onClick={() => setCounterOffer(Math.ceil(results.minimumTargetPrice))} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50">Use min target ({formatINR(results.minimumTargetPrice)})</button>
+                <button type="button" onClick={() => setCounterOffer(Math.ceil(results.suggestedOpeningQuote))} className="px-3 py-2 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100">Use opening quote ({formatINR(results.suggestedOpeningQuote)})</button>
+              </div>
+              <p className="text-[11px] text-slate-500">Quick suggestions are based on current expenses and admin-configured target/buffer settings.</p>
+            </div>
+          </SectionCard>
         </div>
+      </div>
+
+      <div className="text-[11px] text-slate-500 leading-relaxed flex gap-2">
+        <HelpCircle className="w-4 h-4 shrink-0 text-slate-400 mt-0.5" />
+        <p><span className="font-semibold text-slate-600">Note:</span> This is a planning estimate. Fuel price and business assumptions are configurable by admin and should be reviewed periodically. Calculations run in your browser and do not create TMS records. Extra KM charge is shown as a benchmark only and is not added to the customer offer automatically.</p>
       </div>
     </section>
   );
-}
-
-// Print handler — defined as a closure-free reference to keep handlers stable.
-function handlePrint(): void {
-  window.print();
 }
