@@ -19,7 +19,7 @@ const NAV_LINKS: Array<{ id: PublicPage; label: string }> = [
   { id: 'home', label: 'Home' },
   { id: 'packages', label: 'Tour Packages' },
   { id: 'about', label: 'About Us' },
-  { id: 'calculator', label: 'Profit Calculator' },
+  { id: 'calculator', label: 'Deal Calculator' },
   { id: 'contact', label: 'Contact & Enquire' },
 ];
 

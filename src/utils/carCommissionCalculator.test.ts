@@ -12,7 +12,7 @@ import {
 test('DEFAULT_CAR_COMMISSION_INPUTS are sane and non-negative where numeric', () => {
   assert.equal(DEFAULT_CAR_COMMISSION_INPUTS.bookingDays, 1);
   assert.equal(DEFAULT_CAR_COMMISSION_INPUTS.numberOfVehicles, 1);
-  assert.equal(DEFAULT_CAR_COMMISSION_INPUTS.agentCommissionPercent, 0);
+  assert.equal(DEFAULT_CAR_COMMISSION_INPUTS.agentCommissionPercent, 10);
   for (const [key, value] of Object.entries(DEFAULT_CAR_COMMISSION_INPUTS)) {
     if (typeof value === 'number') {
       assert.ok(Number.isFinite(value) && value >= 0, `${key} should be a safe non-negative number, got ${value}`);

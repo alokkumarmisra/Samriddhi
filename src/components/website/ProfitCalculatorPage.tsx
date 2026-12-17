@@ -33,6 +33,7 @@ type AdminSettings = Pick<
   | 'negotiationBufferPercent'
   | 'gstPercent'
   | 'gstMode'
+  | 'agentCommissionPercent'
 >;
 
 const ADMIN_SETTINGS_FIELDS: (keyof AdminSettings)[] = [
@@ -47,6 +48,7 @@ const ADMIN_SETTINGS_FIELDS: (keyof AdminSettings)[] = [
   'negotiationBufferPercent',
   'gstPercent',
   'gstMode',
+  'agentCommissionPercent',
 ];
 
 function pickAdminSettings(i: CarCommissionInputs): AdminSettings {
@@ -62,6 +64,7 @@ function pickAdminSettings(i: CarCommissionInputs): AdminSettings {
     negotiationBufferPercent: i.negotiationBufferPercent,
     gstPercent: i.gstPercent,
     gstMode: i.gstMode,
+    agentCommissionPercent: i.agentCommissionPercent,
   };
 }
 
@@ -107,25 +110,25 @@ function NumField(props: { label: string; value: number; onChange: (v: number) =
   const readOnly = props.readOnly || props.disabled;
   return (
     <label className={`block ${props.className || ''}`}>
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-[11px] sm:text-xs font-medium text-slate-600">{props.label}</span>
-        {props.suffix && <span className="text-[10px] font-semibold text-amber-700">{props.suffix}</span>}
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <span className="text-[11px] sm:text-xs font-semibold text-slate-600">{props.label}</span>
+        {props.suffix && <span className="text-[10px] font-semibold text-amber-700/90 bg-amber-50 px-1.5 py-0.5 rounded">{props.suffix}</span>}
       </div>
       <input type={inputType} inputMode="decimal" step={props.step} min={props.min ?? 0} value={String(props.value)} readOnly={readOnly} disabled={props.disabled}
         onChange={(e) => { if (readOnly) return; const raw = e.target.value.trim(); if (raw === '') { props.onChange(props.min ?? 0); return; } const n = Number(raw); const min = props.min ?? 0; props.onChange(Number.isFinite(n) ? Math.max(min, n) : min); }}
-        className={`w-full px-3 py-2 text-sm rounded-lg border border-slate-200 outline-none ${readOnly ? 'bg-slate-50 text-slate-600 cursor-default' : 'bg-white focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500'}`} />
-      {props.hint && <span className="block mt-1 text-[10px] text-slate-400 leading-tight">{props.hint}</span>}
+        className={`w-full px-3 py-2.5 text-sm rounded-xl border outline-none transition-shadow ${readOnly ? 'bg-slate-50 text-slate-600 cursor-default border-slate-200' : 'bg-white border-slate-200 hover:border-slate-300 focus:ring-4 focus:ring-amber-500/10 focus:border-amber-400'}`} />
+      {props.hint && <span className="block mt-1.5 text-[10px] text-slate-400 leading-relaxed">{props.hint}</span>}
     </label>
   );
 }
 
 function SectionCard(props: { title: string; subtitle?: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
+    <div className="bg-white/95 rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_rgba(15,23,42,0.04)] p-4 sm:p-6 space-y-5">
+      <div className="flex items-start justify-between gap-3 flex-wrap pb-1 border-b border-slate-100">
         <div>
-          <h2 className="text-sm sm:text-base font-semibold text-slate-800">{props.title}</h2>
-          {props.subtitle && <p className="text-[11px] text-slate-500 mt-0.5">{props.subtitle}</p>}
+          <h2 className="text-sm sm:text-base font-semibold text-slate-900 tracking-tight">{props.title}</h2>
+          {props.subtitle && <p className="text-[11px] sm:text-xs text-slate-500 mt-1">{props.subtitle}</p>}
         </div>
         {props.right}
       </div>
@@ -136,15 +139,15 @@ function SectionCard(props: { title: string; subtitle?: string; children: React.
 
 function Stat(props: { label: string; value: string; tone?: 'neutral' | 'good' | 'bad' | 'warn'; sub?: string }) {
   const tone = props.tone || 'neutral';
-  const cls = tone === 'good' ? 'bg-emerald-50 border-emerald-100 text-emerald-900'
-    : tone === 'bad' ? 'bg-red-50 border-red-100 text-red-900'
-    : tone === 'warn' ? 'bg-amber-50 border-amber-100 text-amber-900'
-    : 'bg-white border-slate-200 text-slate-900';
+  const cls = tone === 'good' ? 'bg-gradient-to-br from-emerald-50 to-white border-emerald-200/70 text-emerald-900'
+    : tone === 'bad' ? 'bg-gradient-to-br from-red-50 to-white border-red-200/70 text-red-900'
+    : tone === 'warn' ? 'bg-gradient-to-br from-amber-50 to-white border-amber-200/70 text-amber-900'
+    : 'bg-gradient-to-br from-slate-50 to-white border-slate-200/80 text-slate-900';
   return (
-    <div className={`rounded-xl border p-3 ${cls}`}>
-      <p className="text-[10px] sm:text-xs font-medium opacity-80">{props.label}</p>
-      <p className="mt-1 text-lg font-bold tabular-nums">{props.value}</p>
-      {props.sub && <p className="mt-0.5 text-[10px] opacity-75">{props.sub}</p>}
+    <div className={`rounded-xl border p-3.5 shadow-sm ${cls}`}>
+      <p className="text-[10px] sm:text-xs font-medium opacity-75 leading-tight">{props.label}</p>
+      <p className="mt-1.5 text-lg sm:text-xl font-bold tabular-nums tracking-tight">{props.value}</p>
+      {props.sub && <p className="mt-1 text-[10px] opacity-70 leading-relaxed">{props.sub}</p>}
     </div>
   );
 }
@@ -195,13 +198,16 @@ export function ProfitCalculatorPage(): React.ReactElement {
     const netOffer = inputs.gstMode === 'inclusive' && inputs.gstPercent > 0
       ? offer / gstFactor
       : (inputs.gstMode === 'exclusive' && inputs.gstPercent > 0 ? offer : offer - Math.max(0, inputs.taxAmount) - Math.max(0, inputs.refundableDeposit));
-    const profit = netOffer - results.totalOperatingExpenses;
-    const perDay = inputs.bookingDays > 0 ? profit / inputs.bookingDays : profit;
-    const diff = profit - results.minimumTargetProfit;
+    const commissionPct = Math.max(0, Math.min(99.99, inputs.agentCommissionPercent)) / 100;
+    const operatingProfit = netOffer - results.totalOperatingExpenses;
+    const commission = operatingProfit > 0 ? operatingProfit * commissionPct : 0;
+    const retained = operatingProfit - commission;
+    const perDay = inputs.bookingDays > 0 ? retained / inputs.bookingDays : retained;
+    const diff = retained - results.minimumTargetProfit;
     const achieves = offer >= results.minimumRequiredPrice;
-    const status = netOffer < results.totalOperatingExpenses ? 'LOSS' : (profit < results.minimumTargetProfit ? 'BELOW TARGET' : 'TARGET MET');
-    return { offer, profit, perDay, diff, achieves, status };
-  }, [counterOffer, results.totalOperatingExpenses, results.minimumTargetProfit, results.minimumRequiredPrice, inputs.bookingDays, inputs.gstMode, inputs.gstPercent, inputs.taxAmount, inputs.refundableDeposit]);
+    const status = netOffer < results.totalOperatingExpenses ? 'LOSS' : (retained < results.minimumTargetProfit ? 'BELOW TARGET' : 'TARGET MET');
+    return { offer, profit: retained, perDay, diff, achieves, status };
+  }, [counterOffer, results.totalOperatingExpenses, results.minimumTargetProfit, results.minimumRequiredPrice, inputs.bookingDays, inputs.gstMode, inputs.gstPercent, inputs.taxAmount, inputs.refundableDeposit, inputs.agentCommissionPercent]);
 
   const buildSummary = useCallback(() => {
     const lines = [
@@ -290,18 +296,17 @@ export function ProfitCalculatorPage(): React.ReactElement {
 
   return (
     <section className="space-y-6">
-      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-5 sm:p-7 text-white border border-slate-700 shadow-xl">
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[11px] font-semibold uppercase tracking-wider"><CalculatorIcon className="w-3.5 h-3.5" /> Vehicle Rental Deal Profitability</div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Profit Calculator</h1>
-            <p className="text-sm text-slate-300 max-w-3xl">Evaluate customer enquiries quickly. Enter booking days, distance, offered amount and driver nights — expenses, target profit and quotation guidance update instantly.</p>
+      <div className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-slate-900 to-slate-800 rounded-3xl p-5 sm:p-8 text-white border border-slate-700/60 shadow-[0_20px_60px_rgba(15,23,42,0.25)]">
+        <div className="absolute inset-0 pointer-events-none opacity-40" style={{ backgroundImage: 'radial-gradient(circle at 15% 20%, rgba(251,191,36,0.25), transparent 35%), radial-gradient(circle at 85% 30%, rgba(148,163,184,0.18), transparent 30%)' }} />
+        <div className="relative flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
+          <div className="space-y-3 max-w-3xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-400/10 border border-amber-300/25 text-amber-200 text-[11px] font-semibold uppercase tracking-[0.18em]"><CalculatorIcon className="w-3.5 h-3.5" /> Vehicle Rental Deal Profitability</div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={handleCopyLink} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-600 bg-slate-800/70 hover:bg-slate-700"><Link className="w-3.5 h-3.5" /> {copied ? 'Copied!' : 'Copy Link'}</button>
-            <button type="button" onClick={handleCopySummary} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-600 bg-slate-800/70 hover:bg-slate-700"><Copy className="w-3.5 h-3.5" /> Copy Summary</button>
-            <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-600 bg-slate-800/70 hover:bg-slate-700"><Download className="w-3.5 h-3.5" /> PDF</button>
-            <button type="button" onClick={handleReset} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20"><RotateCcw className="w-3.5 h-3.5" /> Reset</button>
+          <div className="flex flex-wrap gap-2 lg:pt-1">
+            <button type="button" onClick={handleCopyLink} className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 backdrop-blur-sm transition-colors"><Link className="w-3.5 h-3.5" /> {copied ? 'Copied!' : 'Copy Link'}</button>
+            <button type="button" onClick={handleCopySummary} className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 backdrop-blur-sm transition-colors"><Copy className="w-3.5 h-3.5" /> Copy Summary</button>
+            <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 backdrop-blur-sm transition-colors"><Download className="w-3.5 h-3.5" /> PDF</button>
+            <button type="button" onClick={handleReset} className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-amber-400/30 bg-amber-400/10 text-amber-100 hover:bg-amber-400/15 transition-colors"><RotateCcw className="w-3.5 h-3.5" /> Reset</button>
           </div>
         </div>
       </div>
@@ -309,24 +314,42 @@ export function ProfitCalculatorPage(): React.ReactElement {
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-6">
           <SectionCard title="1. Journey Details" subtitle="Only the essentials. All costs and profit update automatically.">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 items-start">
               <NumField label="Booking Days" type="number" step={1} min={0} value={inputs.bookingDays} onChange={(v) => { const days = Math.max(0, v); setInputs((prev) => ({ ...prev, bookingDays: days, driverNightCount: prev.driverNightCount === Math.max(0, Math.ceil(prev.bookingDays) - 1) ? Math.max(0, Math.ceil(days) - 1) : prev.driverNightCount })); }} suffix="days" hint="Number of booking days." />
               <NumField label="Driver Nights" type="number" step={1} min={0} value={inputs.numberOfDriverNights} onChange={(v) => { const n = Math.max(0, v); setInputs((prev) => ({ ...prev, numberOfDriverNights: n, driverNightCount: n })); }} suffix="nights" hint="Independent of booking days." />
               <NumField label="Total Distance (KM)" type="number" step={1} min={0} value={inputs.actualKm} onChange={(v) => setNum('actualKm', v)} suffix="KM" hint="Actual/estimated travel distance." />
-              <NumField label="Customer Offered Amount" type="number" step={100} min={0} value={inputs.customerOfferAmount} onChange={(v) => setNum('customerOfferAmount', v)} suffix="₹" hint="Customer's offered/negotiated total." />
+              <div className="min-w-0">
+                <NumField label="Customer Offered Amount" type="number" step={100} min={0} value={inputs.customerOfferAmount} onChange={(v) => setNum('customerOfferAmount', v)} suffix="₹" hint="Customer's offered/negotiated total." />
+                <div className="mt-2">
+                  <div className={`h-2.5 w-full rounded-full transition-colors ${!hasOffer ? 'bg-slate-200' : status === 'loss_making' ? 'bg-red-500' : status === 'below_target' ? 'bg-amber-400' : 'bg-emerald-500'}`} />
+                  <p className={`mt-1 text-[10px] font-semibold ${!hasOffer ? 'text-slate-400' : status === 'loss_making' ? 'text-red-600' : status === 'below_target' ? 'text-amber-700' : 'text-emerald-700'}`}>
+                    {!hasOffer ? 'Status: Enter offer amount' : `Status: ${statusLabel}`}
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-              <p className="text-[11px] font-medium text-slate-600 mb-1">Live journey check</p>
-              <p className="text-xs text-slate-600">Included KM: <span className="font-semibold text-slate-900 tabular-nums">{fmtKm(results.includedKm)}</span> · Extra KM: <span className="font-semibold text-slate-900 tabular-nums">{fmtKm(results.extraKm)}</span> · Unused KM: <span className="font-semibold text-slate-900 tabular-nums">{fmtKm(results.unusedKm)}</span></p>
-              <p className="text-[10px] text-slate-400 mt-1">Extra KM charge is a benchmark only and is not added to the customer offer.</p>
+            <div className="rounded-xl border border-slate-200/80 bg-gradient-to-r from-slate-50 to-amber-50/40 p-4">
+              <p className="text-[11px] font-semibold text-slate-700 mb-2 uppercase tracking-wide">Live journey check</p>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
+                <span>Included KM: <span className="font-semibold text-slate-900 tabular-nums">{fmtKm(results.includedKm)}</span></span>
+                <span>Extra KM: <span className="font-semibold text-slate-900 tabular-nums">{fmtKm(results.extraKm)}</span></span>
+                <span>Unused KM: <span className="font-semibold text-slate-900 tabular-nums">{fmtKm(results.unusedKm)}</span></span>
+              </div>
+              <p className="text-[10px] text-slate-500 mt-2">Extra KM charge is a benchmark only and is not added to the customer offer.</p>
             </div>
           </SectionCard>
 
           <SectionCard title="2. Expense Details" subtitle="Auto-calculated from business settings. No manual cost entry needed for normal use.">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <p className="text-xs font-semibold text-slate-700">Estimated Operating Expenses</p>
-                <p className="text-xs text-slate-500">Total: <span className="font-semibold text-slate-900 tabular-nums">{formatINR(results.totalOperatingExpenses)}</span></p>
+            <div className="rounded-xl border border-slate-200/80 bg-gradient-to-br from-slate-50 via-white to-slate-50 p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <div>
+                  <p className="text-xs font-semibold text-slate-800 uppercase tracking-wide">Estimated Operating Expenses</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Auto-calculated from journey and business settings</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] text-slate-500 uppercase tracking-wide">Total</p>
+                  <p className="text-lg font-bold text-slate-900 tabular-nums">{formatINR(results.totalOperatingExpenses)}</p>
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {[
@@ -335,10 +358,10 @@ export function ProfitCalculatorPage(): React.ReactElement {
                   { label: 'Driver night charges', value: results.driverNightChargeCost, note: `${inputs.numberOfDriverNights} night(s) × ${formatINR(inputs.driverNightCharge)}` },
                   { label: 'Maintenance', value: results.maintenanceCost, note: `${fmtKm(inputs.actualKm)} KM × ${formatINR(inputs.maintenanceReservePerKm)}/KM` },
                 ].map((item) => (
-                  <div key={item.label} className="rounded-lg border border-slate-200 bg-white p-3">
-                    <p className="text-[10px] text-slate-500">{item.label}</p>
-                    <p className="text-sm font-bold tabular-nums text-slate-900">{formatINR(item.value)}</p>
-                    <p className="text-[10px] text-slate-400 mt-0.5 leading-tight">{item.note}</p>
+                  <div key={item.label} className="rounded-xl border border-slate-200/80 bg-white p-3.5 shadow-sm">
+                    <p className="text-[10px] font-medium text-slate-500 uppercase tracking-wide">{item.label}</p>
+                    <p className="mt-1.5 text-base font-bold tabular-nums text-slate-900">{formatINR(item.value)}</p>
+                    <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">{item.note}</p>
                   </div>
                 ))}
               </div>
@@ -352,10 +375,10 @@ export function ProfitCalculatorPage(): React.ReactElement {
               )}
             </div>
 
-            <details className="group rounded-xl border border-slate-200 bg-slate-50/40">
-              <summary className="cursor-pointer list-none px-4 py-3 flex items-center justify-between gap-3">
-                <div><p className="text-sm font-semibold text-slate-800">Advanced expense adjustments (optional)</p><p className="text-[11px] text-slate-500">Manual overrides / extra expenses. Use only when needed.</p></div>
-                <span className="text-xs text-slate-500 group-open:hidden">Show</span><span className="text-xs text-slate-500 hidden group-open:inline">Hide</span>
+            <details className="group rounded-xl border border-slate-200/80 bg-slate-50/50 overflow-hidden">
+              <summary className="cursor-pointer list-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
+                <div><p className="text-sm font-semibold text-slate-800">Advanced expense adjustments (optional)</p><p className="text-[11px] text-slate-500 mt-0.5">Manual overrides / extra expenses. Use only when needed.</p></div>
+                <span className="text-[11px] font-medium text-slate-500 px-2.5 py-1 rounded-full bg-white border border-slate-200 group-open:hidden">Show</span><span className="text-[11px] font-medium text-slate-500 px-2.5 py-1 rounded-full bg-white border border-slate-200 hidden group-open:inline">Hide</span>
               </summary>
               <div className="px-4 pb-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <NumField label="Manual Fuel Cost Override" type="number" step={100} value={inputs.manualFuelCost} onChange={(v) => setNum('manualFuelCost', v)} suffix="₹" hint="Used only when manual fuel override is enabled." />
@@ -370,13 +393,13 @@ export function ProfitCalculatorPage(): React.ReactElement {
               <p className="px-4 pb-4 text-[11px] text-slate-500">Advanced extras are added to total operating expenses. Core business assumptions are managed in admin settings below.</p>
             </details>
 
-            <details className="group rounded-xl border border-amber-200 bg-amber-50/30">
-              <summary className="cursor-pointer list-none px-4 py-3 flex items-center justify-between gap-3">
+            <details className="group rounded-xl border border-amber-200/70 bg-amber-50/20 overflow-hidden">
+              <summary className="cursor-pointer list-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-amber-50/40 transition-colors">
                 <div>
                   <p className="text-sm font-semibold text-slate-800">Business Cost Settings</p>
-                  <p className="text-[11px] text-slate-500">Internal assumptions used for automatic calculations.</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Internal assumptions used for automatic calculations.</p>
                 </div>
-                <span className="text-xs text-slate-500 group-open:hidden">Show</span><span className="text-xs text-slate-500 hidden group-open:inline">Hide</span>
+                <span className="text-[11px] font-medium text-amber-800/80 px-2.5 py-1 rounded-full bg-white border border-amber-200 group-open:hidden">Show</span><span className="text-[11px] font-medium text-amber-800/80 px-2.5 py-1 rounded-full bg-white border border-amber-200 hidden group-open:inline">Hide</span>
               </summary>
               <div className="px-4 pb-4 space-y-3">
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -389,6 +412,7 @@ export function ProfitCalculatorPage(): React.ReactElement {
                   <NumField label="Maintenance reserve" type="number" step={0.5} value={inputs.maintenanceReservePerKm} onChange={(v) => setNum('maintenanceReservePerKm', v)} suffix="₹/KM" />
                   <NumField label="Minimum target profit / day" type="number" step={100} value={inputs.minimumTargetProfitPerDay} onChange={(v) => setNum('minimumTargetProfitPerDay', v)} suffix="₹/day" />
                   <NumField label="Negotiation buffer" type="number" step={1} value={inputs.negotiationBufferPercent} onChange={(v) => setNum('negotiationBufferPercent', v)} suffix="%" hint="Added over minimum target price for suggested opening quote." />
+                  <NumField label="Agent commission" type="number" step={1} value={inputs.agentCommissionPercent} onChange={(v) => setNum('agentCommissionPercent', v)} suffix="%" hint="Default 10%. Applied on positive operating profit." />
                   <NumField label="GST percentage" type="number" step={1} value={inputs.gstPercent} onChange={(v) => { const pct = Math.max(0, v); setInputs((prev) => ({ ...prev, gstPercent: pct, gstMode: pct > 0 ? (prev.gstMode === 'none' ? 'inclusive' : prev.gstMode) : 'none' })); }} suffix="%" hint="Applied on deal pricing (auto-calculated)." />
                   <label className="block">
                     <div className="flex items-center justify-between gap-2 mb-1">
@@ -410,16 +434,16 @@ export function ProfitCalculatorPage(): React.ReactElement {
 
         <div className="space-y-6">
           <SectionCard title="Deal & Profit Summary" subtitle="Live evaluation based on the customer's offer.">
-            <div className={`rounded-xl border p-4 ${statusBadgeCls}`}>
+            <div className={`rounded-2xl border p-4 sm:p-5 shadow-sm ${statusBadgeCls}`}>
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide opacity-80">Deal status</p>
-                  <p className="text-lg font-bold mt-0.5">{statusLabel}</p>
-                  <p className="text-xs mt-1 opacity-90">Recommendation: <span className="font-bold">{results.dealRecommendation}</span></p>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] opacity-75">Deal status</p>
+                  <p className="text-xl sm:text-2xl font-bold mt-1 tracking-tight">{statusLabel}</p>
+                  <p className="text-xs sm:text-sm mt-2 opacity-90">Recommendation: <span className="font-bold">{results.dealRecommendation}</span></p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[11px] opacity-80">Actual profit / day</p>
-                  <p className="text-xl font-bold tabular-nums">{formatINR(results.profitPerDay)}</p>
+                  <p className="text-[11px] opacity-75 uppercase tracking-wide">Actual profit / day</p>
+                  <p className="text-2xl font-bold tabular-nums mt-1">{formatINR(results.profitPerDay)}</p>
                 </div>
               </div>
             </div>
@@ -428,6 +452,12 @@ export function ProfitCalculatorPage(): React.ReactElement {
               <Stat label="Customer Offered Amount" value={formatINR(offerForEval)} tone={hasOffer ? 'neutral' : 'warn'} sub={hasOffer ? 'Actual negotiated revenue' : 'Enter customer offer'} />
               <Stat label="Total Operating Expenses" value={formatINR(results.totalOperatingExpenses)} tone="neutral" />
               <Stat label="Actual Operating Profit" value={formatINR(results.actualProfit)} tone={hasOffer ? profitTone : 'neutral'} sub={hasOffer ? `Difference from target: ${formatINR(results.profitDifferenceFromTarget)}` : 'Awaiting offer'} />
+              {inputs.agentCommissionPercent > 0 && (
+                <Stat label="Agent Commission" value={formatINR(results.agentCommission)} tone="warn" sub={`${fmtKm(inputs.agentCommissionPercent)}% of positive profit`} />
+              )}
+              {inputs.agentCommissionPercent > 0 && (
+                <Stat label="Retained Profit (After Commission)" value={formatINR(results.retainedProfit)} tone={hasOffer ? (results.retainedProfit < 0 ? 'bad' : (results.retainedProfit < results.minimumTargetProfit ? 'warn' : 'good')) : 'neutral'} sub="Profit after agent commission" />
+              )}
               <Stat label="Target Profit" value={formatINR(results.minimumTargetProfit)} tone="neutral" sub={`${formatINR(results.targetProfitPerDay)}/day × ${inputs.bookingDays} day(s)`} />
               <Stat label="Break-even Price" value={formatINR(results.breakEvenPrice)} tone="neutral" sub="Covers expenses only" />
               <Stat label="Minimum Target Price" value={formatINR(results.minimumTargetPrice)} tone="neutral" sub="Expenses + target profit" />
@@ -435,10 +465,10 @@ export function ProfitCalculatorPage(): React.ReactElement {
               <Stat label="Extra KM Charge (Benchmark)" value={formatINR(results.extraKmChargeBenchmark)} tone="neutral" sub={`${fmtKm(results.extraKm)} extra KM × ${formatINR(inputs.extraKmRate)}`} />
             </div>
 
-            <details className="group rounded-xl border border-slate-200 bg-slate-50/40">
-              <summary className="cursor-pointer list-none px-4 py-3 flex items-center justify-between gap-3">
-                <div><p className="text-sm font-semibold text-slate-800">Journey &amp; cost breakdown</p><p className="text-[11px] text-slate-500">Included/extra KM and expense components.</p></div>
-                <span className="text-xs text-slate-500 group-open:hidden">Show</span><span className="text-xs text-slate-500 hidden group-open:inline">Hide</span>
+            <details className="group rounded-xl border border-slate-200/80 bg-slate-50/50 overflow-hidden">
+              <summary className="cursor-pointer list-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
+                <div><p className="text-sm font-semibold text-slate-800">Journey &amp; cost breakdown</p><p className="text-[11px] text-slate-500 mt-0.5">Included/extra KM and expense components.</p></div>
+                <span className="text-[11px] font-medium text-slate-500 px-2.5 py-1 rounded-full bg-white border border-slate-200 group-open:hidden">Show</span><span className="text-[11px] font-medium text-slate-500 px-2.5 py-1 rounded-full bg-white border border-slate-200 hidden group-open:inline">Hide</span>
               </summary>
               <div className="px-4 pb-4 text-xs text-slate-700 space-y-1.5">
                 <div className="flex justify-between"><span>Booking days</span><span className="font-semibold tabular-nums">{inputs.bookingDays}</span></div>
@@ -453,6 +483,12 @@ export function ProfitCalculatorPage(): React.ReactElement {
                 <div className="flex justify-between"><span>Driver night charges</span><span className="font-semibold tabular-nums">{formatINR(results.driverNightChargeCost)}</span></div>
                 <div className="flex justify-between"><span>Maintenance</span><span className="font-semibold tabular-nums">{formatINR(results.maintenanceCost)}</span></div>
                 <div className="flex justify-between font-semibold text-slate-900 border-t border-slate-200 pt-1.5"><span>Total operating expenses</span><span className="tabular-nums">{formatINR(results.totalOperatingExpenses)}</span></div>
+                {inputs.agentCommissionPercent > 0 && (
+                  <>
+                    <div className="flex justify-between"><span>Agent commission ({fmtKm(inputs.agentCommissionPercent)}%)</span><span className="font-semibold tabular-nums">{formatINR(results.agentCommission)}</span></div>
+                    <div className="flex justify-between"><span>Retained profit (after commission)</span><span className="font-semibold tabular-nums">{formatINR(results.retainedProfit)}</span></div>
+                  </>
+                )}
                 {inputs.gstPercent > 0 && inputs.gstMode !== 'none' && (
                   <>
                     <div className="border-t border-slate-200 my-2" />
@@ -488,9 +524,9 @@ export function ProfitCalculatorPage(): React.ReactElement {
                 <Stat label="Target achieved?" value={counterEval.offer <= 0 ? '—' : (counterEval.achieves ? 'YES' : 'NO')} tone={counterEval.offer <= 0 ? 'neutral' : (counterEval.achieves ? 'good' : 'warn')} sub={counterEval.offer > 0 ? counterEval.status : undefined} />
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => setCounterOffer(Math.ceil(results.breakEvenPrice))} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50">Use break-even ({formatINR(results.breakEvenPrice)})</button>
-                <button type="button" onClick={() => setCounterOffer(Math.ceil(results.minimumTargetPrice))} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50">Use min target ({formatINR(results.minimumTargetPrice)})</button>
-                <button type="button" onClick={() => setCounterOffer(Math.ceil(results.suggestedOpeningQuote))} className="px-3 py-2 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100">Use opening quote ({formatINR(results.suggestedOpeningQuote)})</button>
+                <button type="button" onClick={() => setCounterOffer(Math.ceil(results.breakEvenPrice))} className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors">Use break-even ({formatINR(results.breakEvenPrice)})</button>
+                <button type="button" onClick={() => setCounterOffer(Math.ceil(results.minimumTargetPrice))} className="px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors">Use min target ({formatINR(results.minimumTargetPrice)})</button>
+                <button type="button" onClick={() => setCounterOffer(Math.ceil(results.suggestedOpeningQuote))} className="px-3 py-2 text-xs font-semibold rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition-colors">Use opening quote ({formatINR(results.suggestedOpeningQuote)})</button>
               </div>
               <p className="text-[11px] text-slate-500">Quick suggestions are based on current expenses and admin-configured target/buffer settings.</p>
             </div>
@@ -498,9 +534,9 @@ export function ProfitCalculatorPage(): React.ReactElement {
         </div>
       </div>
 
-      <div className="text-[11px] text-slate-500 leading-relaxed flex gap-2">
+      <div className="text-[11px] sm:text-xs text-slate-500 leading-relaxed flex gap-2.5 rounded-xl border border-slate-200/70 bg-slate-50/70 px-4 py-3">
         <HelpCircle className="w-4 h-4 shrink-0 text-slate-400 mt-0.5" />
-        <p><span className="font-semibold text-slate-600">Note:</span> This is a planning estimate. Fuel price and business assumptions are configurable by admin and should be reviewed periodically. Calculations run in your browser and do not create TMS records. Extra KM charge is shown as a benchmark only and is not added to the customer offer automatically.</p>
+        <p><span className="font-semibold text-slate-700">Note:</span> This is a planning estimate. Fuel price and business assumptions are configurable and should be reviewed periodically. Calculations run in your browser and do not create TMS records. Extra KM charge is shown as a benchmark only and is not added to the customer offer automatically.</p>
       </div>
     </section>
   );
