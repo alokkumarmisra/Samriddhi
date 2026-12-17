@@ -330,7 +330,7 @@ export const DEFAULT_CAR_COMMISSION_INPUTS: CarCommissionInputs = {
   customExpenses: [],
 
   commissionType: 'percentage',
-  agentCommissionPercent: 0,
+  agentCommissionPercent: 10,
   fixedCommissionAmount: 0,
 
   targetProfitMarginPercent: 20,
@@ -837,17 +837,13 @@ export function computeCarCommission(rawInputs: CarCommissionInputs): CarCommiss
   const effectiveDealAmount = customerOfferAmount > 0 ? customerOfferAmount : customerBookingAmount;
 
   // Revenue / GST
-  // For pricing modes that compute a standard price, the "customerBookingAmount" is the actual charged amount.
-  // Subtotal before GST is the revenue amount excluding GST.
+  // Use effective deal amount (offer if provided, else booking amount) as the revenue base.
   let subtotalBeforeGst = 0;
   let gstAmount = 0;
   let totalCustomerPayable = 0;
 
   // Determine the revenue base (what the customer pays before GST/tax treatment)
-  // In negotiated_flat/fixed_package the customerBookingAmount is the negotiated amount.
-  // In other modes, customerBookingAmount is also the amount charged (may differ from standard).
-  // We treat customerBookingAmount as the gross commercial amount entered by operator.
-  const revenueBase = customerBookingAmount;
+  const revenueBase = effectiveDealAmount;
 
   if (i.gstMode === 'exclusive' && i.gstPercent > 0) {
     subtotalBeforeGst = revenueBase;
@@ -934,8 +930,8 @@ export function computeCarCommission(rawInputs: CarCommissionInputs): CarCommiss
   const retainedProfit = operatingProfit - agentCommission;
   const profitMarginPercent = netBookingRevenue > 0 ? (retainedProfit / netBookingRevenue) * 100 : 0;
 
-  const revenuePerDay = days > 0 ? customerBookingAmount / days : customerBookingAmount;
-  const revenuePerKm = km > 0 ? customerBookingAmount / km : 0;
+  const revenuePerDay = days > 0 ? effectiveDealAmount / days : effectiveDealAmount;
+  const revenuePerKm = km > 0 ? effectiveDealAmount / km : 0;
   const costPerKm = km > 0 ? totalOperatingExpenses / km : 0;
 
   // Suggested pricing / deal evaluation
@@ -1061,26 +1057,31 @@ export function computeCarCommission(rawInputs: CarCommissionInputs): CarCommiss
     return grossOffer - Math.max(0, i.taxAmount) - Math.max(0, i.refundableDeposit);
   };
 
-  const minimumRequiredPriceNet = totalOperatingExpenses + minimumTargetProfit;
+  // Commission-aware target: commission is charged on positive operating profit.
+  const commissionPct = Math.max(0, Math.min(99.99, i.agentCommissionPercent)) / 100;
+  const targetNetProfitNeeded = commissionPct < 1 ? (minimumTargetProfit / (1 - commissionPct)) : minimumTargetProfit;
+  const minimumRequiredPriceNet = totalOperatingExpenses + targetNetProfitNeeded;
   const minimumRequiredPrice = toCustomerPrice(minimumRequiredPriceNet);
-  const actualProfit = netFromOffer(evalGross) - totalOperatingExpenses;
-  const profitPerDay = days > 0 ? actualProfit / days : actualProfit;
-  const profitDifferenceFromTarget = actualProfit - minimumTargetProfit;
+
+  const netOffer = netFromOffer(evalGross);
+  const actualProfit = netOffer - totalOperatingExpenses; // operating profit (before commission)
+  const retainedAfterCommission = actualProfit - (actualProfit > 0 ? actualProfit * commissionPct : 0);
+  const profitPerDay = days > 0 ? retainedAfterCommission / days : retainedAfterCommission;
+  const profitDifferenceFromTarget = retainedAfterCommission - minimumTargetProfit;
   const breakEvenPrice = toCustomerPrice(totalOperatingExpenses);
   const minimumTargetPrice = minimumRequiredPrice;
   const negotiationBufferPct = Math.max(0, i.negotiationBufferPercent);
   const suggestedOpeningQuote = minimumTargetPrice * (1 + negotiationBufferPct / 100);
   const targetProfitPerDay = Math.max(0, i.minimumTargetProfitPerDay);
 
-  const netOffer = netFromOffer(evalGross);
   const netSuggestedOpening = minimumRequiredPriceNet * (1 + negotiationBufferPct / 100);
   let dealStatus: 'loss_making' | 'below_target' | 'target_achieved' | 'above_target';
   if (netOffer < totalOperatingExpenses) {
     dealStatus = 'loss_making';
-  } else if (actualProfit < minimumTargetProfit) {
-    // Covers expenses but does not achieve target profit/day
+  } else if (retainedAfterCommission < minimumTargetProfit) {
+    // Covers expenses but does not achieve target profit/day (after commission)
     dealStatus = 'below_target';
-  } else if (netOffer >= netSuggestedOpening && actualProfit > minimumTargetProfit) {
+  } else if (netOffer >= netSuggestedOpening && retainedAfterCommission > minimumTargetProfit) {
     // Exceeds target and suggested minimum/opening quote
     dealStatus = 'above_target';
   } else {
