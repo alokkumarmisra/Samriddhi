@@ -352,7 +352,7 @@ export function ProfitCalculatorPage(): React.ReactElement {
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-6">
-          <div className="flex flex-row flex-wrap gap-2 items-start min-w-0">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <Stat label="Min Target Price" icon={Target} iconColor="text-emerald-500" value={formatINR(results.minimumTargetPrice)} tone="neutral" sub="Expenses + target profit" />
             <Stat label="Suggested Quote" icon={Send} iconColor="text-blue-500" value={formatINR(results.suggestedOpeningQuote)} tone="good" sub={`Min target + ${fmtKm(inputs.negotiationBufferPercent)}% buffer`} />
             <Stat label="Total Expenses" icon={PieChart} iconColor="text-amber-600" value={formatINR(results.totalOperatingExpenses)} tone="neutral" />
