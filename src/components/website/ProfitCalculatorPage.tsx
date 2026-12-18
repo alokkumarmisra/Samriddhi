@@ -173,7 +173,7 @@ function SectionCard(props: { title: string; subtitle?: string; children: React.
   );
 }
 
-function Stat(props: { label: string; value: string; tone?: 'neutral' | 'good' | 'bad' | 'warn'; sub?: string; icon?: React.ElementType; iconColor?: string }) {
+function Stat(props: { label: string; value: string; tone?: 'neutral' | 'good' | 'bad' | 'warn'; sub?: string; icon?: React.ElementType; iconColor?: string; compact?: boolean }) {
   const tone = props.tone || 'neutral';
   const cls = tone === 'good' ? 'bg-gradient-to-br from-emerald-50 to-white border-emerald-200/70 text-emerald-900'
     : tone === 'bad' ? 'bg-gradient-to-br from-red-50 to-white border-red-200/70 text-red-900'
@@ -181,12 +181,12 @@ function Stat(props: { label: string; value: string; tone?: 'neutral' | 'good' |
     : 'bg-gradient-to-br from-slate-50 to-white border-slate-200/80 text-slate-900';
   return (
     <div className={`rounded-xl border p-3 shadow-sm ${cls}`}>
-      <div className="flex items-center gap-1.5 mb-1">
-        {props.icon && <props.icon className={`w-3 h-3 ${props.iconColor || 'text-slate-400'}`} />}
-        <p className="text-[10px] sm:text-xs font-medium opacity-75 leading-tight">{props.label}</p>
+      <div className={`flex items-center ${props.compact ? 'gap-1 mb-0.5' : 'gap-1.5 mb-1'}`}>
+        {props.icon && <props.icon className={`${props.compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} ${props.iconColor || 'text-slate-400'}`} />}
+        <p className={`${props.compact ? 'text-[9px] sm:text-[9px]' : 'text-[10px] sm:text-xs'} font-medium opacity-75 leading-tight`}>{props.label}</p>
       </div>
-      <p className="mt-1 text-lg sm:text-xl font-bold tabular-nums tracking-tight">{props.value}</p>
-      {props.sub && <p className="mt-1 text-[10px] opacity-70 leading-relaxed">{props.sub}</p>}
+      <p className={`mt-1 ${props.compact ? 'text-base sm:text-sm' : 'text-lg sm:text-xl'} font-bold tabular-nums tracking-tight`}>{props.value}</p>
+      {props.sub && <p className={`mt-1 ${props.compact ? 'text-[9px] sm:text-[9px]' : 'text-[10px]'} opacity-70 leading-relaxed`}>{props.sub}</p>}
     </div>
   );
 }
@@ -352,6 +352,12 @@ export function ProfitCalculatorPage(): React.ReactElement {
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-6">
+          <div className="grid grid-cols-4 gap-0">
+            <Stat compact label="Min Target Price" icon={Target} iconColor="text-emerald-500" value={formatINR(results.minimumTargetPrice)} tone="neutral" sub="Expenses + target profit" />
+            <Stat compact label="Suggested Quote" icon={Send} iconColor="text-blue-500" value={formatINR(results.suggestedOpeningQuote)} tone="good" sub={`Min target + ${fmtKm(inputs.negotiationBufferPercent)}% buffer`} />
+            <Stat compact label="Total Expenses" icon={PieChart} iconColor="text-amber-600" value={formatINR(results.totalOperatingExpenses)} tone="neutral" sub="Fuel plus Driver" />
+            <Stat compact label="Retained Profit" icon={Wallet} iconColor="text-emerald-500" value={formatINR(results.retainedProfit)} tone="neutral" sub="Profit after agent commission" />
+          </div>
           <SectionCard title="1. Journey Details" subtitle="Only the essentials. All costs and profit update automatically.">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 items-start">
               <NumField label="Booking Days" icon={Calendar} iconColor="text-amber-500" type="number" step={1} min={0} value={inputs.bookingDays} onChange={(v) => { const days = Math.max(0, v); setInputs((prev) => ({ ...prev, bookingDays: days, driverNightCount: prev.driverNightCount === Math.max(0, Math.ceil(prev.bookingDays) - 1) ? Math.max(0, Math.ceil(days) - 1) : prev.driverNightCount })); }} suffix="days" hint="Number of booking days." />
