@@ -352,6 +352,10 @@ export function ProfitCalculatorPage(): React.ReactElement {
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-6">
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label="Minimum Target Price" icon={Target} iconColor="text-emerald-500" value={formatINR(results.minimumTargetPrice)} tone="neutral" sub="Expenses + target profit" />
+            <Stat label="Suggested Opening Quote" icon={Send} iconColor="text-blue-500" value={formatINR(results.suggestedOpeningQuote)} tone="good" sub={`Min target + ${fmtKm(inputs.negotiationBufferPercent)}% buffer`} />
+          </div>
           <SectionCard title="1. Journey Details" subtitle="Only the essentials. All costs and profit update automatically.">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 items-start">
               <NumField label="Booking Days" icon={Calendar} iconColor="text-amber-500" type="number" step={1} min={0} value={inputs.bookingDays} onChange={(v) => { const days = Math.max(0, v); setInputs((prev) => ({ ...prev, bookingDays: days, driverNightCount: prev.driverNightCount === Math.max(0, Math.ceil(prev.bookingDays) - 1) ? Math.max(0, Math.ceil(days) - 1) : prev.driverNightCount })); }} suffix="days" hint="Number of booking days." />
