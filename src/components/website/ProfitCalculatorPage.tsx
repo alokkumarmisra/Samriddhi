@@ -501,6 +501,9 @@ export function ProfitCalculatorPage(): React.ReactElement {
               <Stat label="Minimum Target Price" icon={Target} iconColor="text-emerald-500" value={formatINR(results.minimumTargetPrice)} tone="neutral" sub="Expenses + target profit" />
               <Stat label="Suggested Opening Quote" icon={Send} iconColor="text-blue-500" value={formatINR(results.suggestedOpeningQuote)} tone="good" sub={`Min target + ${fmtKm(inputs.negotiationBufferPercent)}% buffer`} />
               <Stat label="Extra KM Charge (Benchmark)" icon={MapPin} iconColor="text-rose-500" value={formatINR(results.extraKmChargeBenchmark)} tone="neutral" sub={`${fmtKm(results.extraKm)} extra KM × ${formatINR(inputs.extraKmRate)}`} />
+              {inputs.gstPercent > 0 && inputs.gstMode !== 'none' && (
+                <Stat label="GST" icon={Percent} iconColor="text-violet-500" value={formatINR(results.gstAmount)} tone="neutral" sub={`${fmtKm(inputs.gstPercent)}% (${inputs.gstMode})`} />
+              )}
             </div>
 
             <details className="group rounded-xl border border-slate-200/80 bg-slate-50/50 overflow-hidden">
