@@ -21,7 +21,7 @@ interface MobileEmulatorStudioProps {
   onOpenBookingApp: () => void;
 }
 
-type DeviceType = 'android' | 'iphone' | 'iphone_se' | 'tablet';
+type DeviceType = 'android' | 'iphone' | 'iphone_17_pro' | 'iphone_se' | 'tablet';
 type EmulatorScreen = 'launcher' | 'home' | 'packages' | 'app';
 
 const DEVICE_SPECS: Record<
@@ -55,6 +55,16 @@ const DEVICE_SPECS: Record<
     resolution: '390 × 844',
     width: 390,
     height: 844,
+    apiUrlHint: 'http://localhost:3000',
+  },
+  iphone_17_pro: {
+    shortTitle: 'iPhone 17 Pro',
+    label: 'Apple iPhone 17 Pro',
+    platform: 'ios',
+    os: 'iOS 20 · Standalone PWA / Capacitor',
+    resolution: '393 × 878',
+    width: 393,
+    height: 878,
     apiUrlHint: 'http://localhost:3000',
   },
   iphone_se: {
@@ -138,7 +148,7 @@ export const MobileEmulatorStudio: React.FC<MobileEmulatorStudioProps> = ({
   return (
     <div className="min-h-screen bg-[var(--st-canvas)] text-slate-900 flex flex-col">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 min-h-16 py-2.5 bg-[var(--st-canvas)]/95 backdrop-blur-md border-b border-amber-900/10 px-4 sm:px-6 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 min-h-16 py-2.5 bg-[var(--st-canvas)]/95 backdrop-blur-md border-b border-amber-900/10 px-4 sm:px-6 flex items-center justify-between gap-3 pt-[max(0.625rem,env(safe-area-inset-top))]">
         <div className="flex items-center gap-3 min-w-0">
           <img
             src="/pwa-192x192.png"
@@ -183,7 +193,7 @@ export const MobileEmulatorStudio: React.FC<MobileEmulatorStudioProps> = ({
               1. Choose Mobile Device
             </h2>
             <div className="grid grid-cols-2 gap-3">
-              {(['android', 'iphone', 'iphone_se', 'tablet'] as const).map((key) => {
+              {(['android', 'iphone', 'iphone_17_pro', 'iphone_se', 'tablet'] as const).map((key) => {
                 const item = DEVICE_SPECS[key];
                 const active = device === key;
                 const Icon = key === 'tablet' ? Tablet : Smartphone;
@@ -389,12 +399,19 @@ export const MobileEmulatorStudio: React.FC<MobileEmulatorStudioProps> = ({
                   <div className="relative h-10 bg-[#082F3C] text-white px-5 flex items-center justify-between text-[11px] font-semibold shrink-0 select-none">
                     <span className="tabular-nums">{isApple ? '9:41' : '12:30'}</span>
 
-                    {/* Notch / Punch-Hole Camera */}
-                    {device === 'iphone' ? (
+                    {/* Notch / Dynamic Island + Camera (iPhone) */}
+                    {device === 'iphone' || device === 'iphone_17_pro' ? (
                       <div
                         aria-hidden="true"
-                        className="absolute left-1/2 -translate-x-1/2 top-2 w-24 h-5 rounded-full bg-black border border-slate-800"
-                      />
+                        className="absolute left-1/2 -translate-x-1/2 top-2 w-24 h-5 rounded-full bg-[#0a0a0a] border border-slate-700 shadow-inner flex items-center justify-center gap-1"
+                      >
+                        {/* Camera lenses & sensors inside the Dynamic Island */}
+                        <div className="flex items-center gap-0.5">
+                          <div className="w-1.5 h-1.5 rounded-full bg-slate-900 border border-slate-600 shadow-sm" />
+                          <div className="w-1.5 h-1.5 rounded-full bg-slate-900 border border-slate-600 shadow-sm" />
+                          <div className="w-1 h-1 rounded-full bg-slate-800 border border-slate-600 shadow-xs" />
+                        </div>
+                      </div>
                     ) : device === 'android' ? (
                       <div
                         aria-hidden="true"
