@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Menu, Phone, Smartphone, X } from 'lucide-react';
 import { mediaAssetLookup } from '../../data/tourMedia';
 import { parsePhoneEntries } from '../../utils/websiteCatalog';
@@ -32,7 +32,31 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
   onPlanTrip,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
   const phoneEntries = parsePhoneEntries(contactPhone);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (headerRef.current && target && !headerRef.current.contains(target)) {
+        setMobileOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [currentPage]);
 
   const go = (page: PublicPage) => {
     onNavigate(page);
@@ -41,13 +65,16 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[var(--st-canvas)]/95 backdrop-blur-md border-b border-amber-900/10">
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-40 bg-[var(--st-canvas)]/95 backdrop-blur-md border-b border-amber-900/10 pt-[env(safe-area-inset-top)]"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
         {/* Left: Samriddhi Travels Brand Wordmark */}
         <button
           type="button"
           onClick={() => go('home')}
-          className="flex items-center gap-3 text-left shrink-0 focus:outline-none group"
+          className="flex items-center gap-2.5 sm:gap-3 text-left min-w-0 shrink focus:outline-none group"
         >
           {mediaAssetLookup.emblem && (
             <img
@@ -57,11 +84,11 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
               className="w-9 h-9 rounded-lg object-cover border border-amber-700/25 shrink-0"
             />
           )}
-          <div className="leading-tight">
-            <span className="block font-serif-display text-lg sm:text-xl font-bold text-[var(--st-secondary)] tracking-tight group-hover:text-[var(--st-primary)] transition-colors">
+          <div className="leading-tight min-w-0">
+            <span className="block font-serif-display text-lg sm:text-xl font-bold text-[var(--st-secondary)] tracking-tight group-hover:text-[var(--st-primary)] transition-colors truncate">
               Samriddhi Travels
             </span>
-            <span className="hidden sm:block text-[11px] font-medium text-amber-800/80 tracking-wide">
+            <span className="hidden sm:block text-[11px] font-medium text-amber-800/80 tracking-wide truncate">
               samriddhitravels.in
             </span>
           </div>
@@ -148,7 +175,9 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="lg:hidden p-2 rounded-lg border border-amber-900/15 text-slate-700 hover:bg-amber-50"
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-site-nav"
+            className="lg:hidden p-2 rounded-lg border border-amber-900/15 text-slate-700 hover:bg-amber-50 active:bg-amber-100"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -157,7 +186,10 @@ export const WebsiteHeader: React.FC<WebsiteHeaderProps> = ({
 
       {/* Mobile & Tablet Navigation Drawer */}
       {mobileOpen && (
-        <div className="lg:hidden border-t border-amber-900/10 bg-[var(--st-canvas)] px-4 py-4 space-y-1.5">
+        <div
+          id="mobile-site-nav"
+          className="lg:hidden absolute left-0 right-0 top-full border-t border-amber-900/10 bg-[var(--st-canvas)]/98 backdrop-blur-md px-4 py-4 space-y-1.5 max-h-[calc(100dvh-5rem)] overflow-y-auto shadow-lg"
+        >
           {NAV_LINKS.map((item) => {
             const active = currentPage === item.id;
             return (

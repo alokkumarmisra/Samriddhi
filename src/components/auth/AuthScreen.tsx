@@ -240,7 +240,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     <div className="samriddhi-tms-app min-h-screen bg-[var(--st-canvas)] dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col relative overflow-x-hidden">
       <MandalaWatermark className="hidden lg:block fixed -left-28 bottom-0 w-96 h-96 text-amber-700/10 pointer-events-none select-none" />
 
-      <header className="sticky top-0 z-30 border-b border-amber-900/10 dark:border-slate-800 bg-[var(--st-canvas)]/95 dark:bg-slate-900/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-amber-900/10 dark:border-slate-800 bg-[var(--st-canvas)]/95 dark:bg-slate-900/95 backdrop-blur-md pt-[env(safe-area-inset-top)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             {branding?.logo_url ? (

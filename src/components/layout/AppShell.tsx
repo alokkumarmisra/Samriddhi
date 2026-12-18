@@ -222,7 +222,8 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Main Column */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
         {/* Top Bar Contract: Breadcrumb Left — Actions Right */}
-        <header className="sticky top-0 z-20 h-14 sm:h-16 bg-[var(--st-canvas)]/95 dark:bg-slate-900/95 backdrop-blur border-b border-amber-900/10 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-3 no-print">
+        <header className="sticky top-0 z-20 bg-[var(--st-canvas)]/95 dark:bg-slate-900/95 backdrop-blur border-b border-amber-900/10 dark:border-slate-800 pt-[env(safe-area-inset-top)] no-print">
+          <div className="h-14 sm:h-16 px-3 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex-1 flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -345,6 +346,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </div>
               </div>
             )}
+          </div>
           </div>
         </header>
 
